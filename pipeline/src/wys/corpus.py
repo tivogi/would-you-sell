@@ -63,6 +63,18 @@ def pump_days(listed: Iterable[Event], announcements: Iterable[Announcement]) ->
     return sorted(days, key=lambda d: (d.pump_ms, d.symbol))
 
 
+def failed_days(pumps: Iterable[CoinDay], announcements: Iterable[Announcement]) -> list[CoinDay]:
+    """Announcements that did not work, once each. Late posts about a pump that worked are not."""
+    worked = [(p.symbol, p.pump_ms) for p in pumps]
+    kept: list[CoinDay] = []
+    failed = (a for a in announcements if a.pump_ms is None)
+    for a in sorted(failed, key=lambda a: (a.announced_ms, a.symbol)):
+        known = worked + [(k.symbol, k.pump_ms) for k in kept]
+        if not any(s == a.symbol and abs(a.announced_ms - ms) <= SAME_PUMP_MS for s, ms in known):
+            kept.append(CoinDay(a.symbol, _day(a.announced_ms), a.announced_ms, "failed"))
+    return kept
+
+
 def ordinary_days(
     pumps: list[CoinDay], announced: Iterable[tuple[str, int]], per_pump: int
 ) -> list[CoinDay]:

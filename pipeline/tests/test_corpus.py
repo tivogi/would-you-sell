@@ -8,6 +8,7 @@ from wys.corpus import (
     CLEAR_DAYS,
     TEST_FROM,
     Announcement,
+    failed_days,
     in_test,
     ordinary_days,
     parse_announcements,
@@ -30,6 +31,20 @@ def test_failed_announcements_are_known_but_are_not_pumps():
     found = parse_announcements(LIST)
     assert [a.pump_ms is None for a in found] == [False, True]
     assert [d.id for d in pump_days([], found)] == ["NAV-2019-10-05"]
+
+
+def test_a_late_post_about_a_pump_that_worked_is_not_a_failure():
+    pumps = pump_days([Event("NAV", T0)], [])
+    posts = [
+        Announcement("NAV", T0 + 60_000, None),
+        Announcement("VIB", T0 + HOUR, None),
+        Announcement("VIB", T0 + HOUR + 30_000, None),  # another group, the same call
+        Announcement("VIB", T0 + 9 * HOUR, None),
+    ]
+    assert [(d.symbol, d.pump_ms - T0) for d in failed_days(pumps, posts)] == [
+        ("VIB", HOUR),
+        ("VIB", 9 * HOUR),
+    ]
 
 
 def test_the_same_pump_on_both_lists_counts_once():

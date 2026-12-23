@@ -49,10 +49,15 @@ def first_alarms(rows: pl.DataFrame, scores: np.ndarray, threshold: float) -> pl
     )
 
 
-def false_alarms(alarms: pl.DataFrame) -> int:
+def wrong_alarms(alarms: pl.DataFrame) -> pl.DataFrame:
+    """Alarms on ordinary days. Those that ring together on one coin count once."""
     wrong = alarms.filter(~pl.col("pump")).sort("symbol", "opened_ms")
     apart = pl.col("opened_ms").diff().over("symbol")
-    return wrong.filter(apart.is_null() | (apart > SAME_ALARM_MS)).height
+    return wrong.filter(apart.is_null() | (apart > SAME_ALARM_MS))
+
+
+def false_alarms(alarms: pl.DataFrame) -> int:
+    return wrong_alarms(alarms).height
 
 
 def in_use(
@@ -78,6 +83,29 @@ def in_use(
         "ordinary_days": ordinary_days,
         "false_per_100_days": 100 * wrong / ordinary_days,
     }
+
+
+def in_use_interval(
+    rows: pl.DataFrame, studied: pl.DataFrame, scores: np.ndarray, threshold: float
+) -> dict[str, tuple[float, float]]:
+    """95% intervals of the pumps caught and of the false alarms, resampling whole days."""
+    alarms = first_alarms(rows, scores, threshold)
+    moved = studied.filter(pl.col("gain") >= 0.05).select("symbol", "day")
+    caught = moved.join(alarms.filter("pump"), on=["symbol", "day"], how="semi")
+    calm = studied.filter(pl.col("gain").is_null())
+    days = studied["day"].unique().sort()
+
+    def per_day(table: pl.DataFrame) -> np.ndarray:
+        count = dict(table.group_by("day").len().iter_rows())
+        return np.array([count.get(d, 0) for d in days], dtype=float)
+
+    m, c, o, w = (per_day(t) for t in (moved, caught, calm, wrong_alarms(alarms)))
+    pick = np.random.default_rng(0).integers(len(days), size=(ROUNDS, len(days)))
+    shares = {
+        "caught_of_moved": c[pick].sum(1) / np.maximum(m[pick].sum(1), 1),
+        "false_per_100_days": 100 * w[pick].sum(1) / np.maximum(o[pick].sum(1), 1),
+    }
+    return {k: tuple(float(x) for x in np.percentile(v, [2.5, 97.5])) for k, v in shares.items()}
 
 
 def threshold_for(

@@ -1,0 +1,10 @@
+# The public lists, pinned. Which rounds are played is decided by `wys choose`, not here.
+dataset_commit = "d71250d4cb055dde2d415c8cba38a0dcd6eb6e16"
+dataset_sha256 = "7ca4d2ac21b02888a269af6dd8a56415074d86f1e5e51e5de314f536a6a3b593"
+features_sha256 = "0d43d1d396ef13778ab2cd2a9f047034713f9066bdc07c23efce335da8185331"  # their published features, for comparison
+
+# Second list of announcements, by Ardia and Bluteau (2024), CC BY 4.0.
+# doi.org/10.1016/j.irfa.2024.103479 and doi.org/10.5281/zenodo.12019080
+[ardia]
+commit = "f493993cc3c528a8b1f563bdffef6ac77488f533"
+sha256 = "a442e470b7f7c4d8bc06071c3faf9194155fc55c225f639999ea5083edd97938"

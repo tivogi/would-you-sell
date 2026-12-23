@@ -4,9 +4,9 @@
   "description": "The only file the pipeline hands to the web app.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "stepMs", "delaySteps", "sources", "rounds"],
+  "required": ["version", "stepMs", "delaySteps", "sources", "facts", "opening", "rounds"],
   "properties": {
-    "version": { "const": 1 },
+    "version": { "const": 2 },
     "stepMs": { "const": 250 },
     "delaySteps": {
       "description": "Steps between deciding to sell and the sale. The same for the player and the detector.",
@@ -15,16 +15,57 @@
     "sources": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["events", "trades"],
-      "properties": { "events": { "type": "string" }, "trades": { "type": "string" } }
+      "required": ["events", "moreEvents", "trades"],
+      "properties": {
+        "events": { "type": "string" },
+        "moreEvents": { "type": "string" },
+        "trades": { "type": "string" }
+      }
     },
-    "rounds": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/round" } }
+    "facts": {
+      "description": "Measured over every pump, not over these rounds. Copied from docs/evaluation.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["late", "detector"],
+      "properties": {
+        "late": {
+          "description": "Of these pumps, the share that lost money fifteen minutes after buying five seconds late.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pumps", "losing"],
+          "properties": {
+            "pumps": { "type": "integer", "minimum": 1 },
+            "losing": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "detector": {
+          "description": "The detector you play against, on dates it had never seen.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["caught", "falsePer100Days"],
+          "properties": {
+            "caught": { "type": "number", "minimum": 0, "maximum": 1 },
+            "falsePer100Days": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "opening": {
+      "description": "The pump that plays behind the title. It is not one of the rounds.",
+      "$ref": "#/$defs/round"
+    },
+    "rounds": {
+      "description": "In playing order, five to a game.",
+      "type": "array",
+      "minItems": 5,
+      "items": { "$ref": "#/$defs/round" }
+    }
   },
   "$defs": {
     "round": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "coin", "boughtAt", "announcedAt", "detector", "price"],
+      "required": ["id", "kind", "coin", "boughtAt", "announcedAt", "detector", "before", "later", "price"],
       "properties": {
         "id": { "type": "string", "pattern": "^[A-Z0-9]+-[0-9]{8}-[0-9]{6}$" },
         "kind": {
@@ -32,8 +73,14 @@
           "enum": ["pump", "ordinary"]
         },
         "coin": { "type": "string" },
-        "boughtAt": { "description": "Milliseconds since 1970, UTC.", "type": "integer" },
-        "announcedAt": { "type": ["integer", "null"] },
+        "boughtAt": {
+          "description": "Five seconds after the rise began. Milliseconds since 1970, UTC.",
+          "type": "integer"
+        },
+        "announcedAt": {
+          "description": "The minute the lists give for the announcement.",
+          "type": ["integer", "null"]
+        },
         "detector": {
           "description": "skipped: it raised the alarm before you bought. sold: it decided at `index`. held: it saw nothing.",
           "oneOf": [
@@ -54,6 +101,26 @@
             }
           ]
         },
+        "before": {
+          "description": "Who was already in: purchases in the hour before the rise, against the usual hour and against what you paid.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["timesUsual", "price"],
+              "properties": {
+                "timesUsual": { "type": "number", "minimum": 0 },
+                "price": { "type": "number", "exclusiveMinimum": 0 }
+              }
+            }
+          ]
+        },
+        "later": {
+          "description": "Price fifteen minutes after you bought, divided by what you paid.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
         "price": {
           "description": "Volume-weighted price per step, divided by the price you paid.",
           "type": "array",
@@ -64,7 +131,7 @@
       },
       "if": { "properties": { "kind": { "const": "pump" } } },
       "then": { "properties": { "announcedAt": { "type": "integer" } } },
-      "else": { "properties": { "announcedAt": { "type": "null" } } }
+      "else": { "properties": { "announcedAt": { "type": "null" }, "before": { "type": "null" } } }
     }
   }
 }

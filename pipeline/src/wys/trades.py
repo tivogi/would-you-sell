@@ -94,6 +94,13 @@ def parse_trades(body: bytes) -> Trades:
     return Trades(ms[order], rows[order, 0], rows[order, 1], rows[order, 3] == 0)
 
 
+def join(pieces: list[Trades]) -> Trades:
+    return Trades(
+        *(np.concatenate([getattr(p, n) for p in pieces]) for n in ("ms", "price", "amount")),
+        np.concatenate([p.bought for p in pieces]),
+    )
+
+
 def _get(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "would-you-sell/0.1"})
     for attempt in range(ATTEMPTS):

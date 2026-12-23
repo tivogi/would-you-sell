@@ -6,7 +6,15 @@ import numpy as np
 import polars as pl
 import pytest
 
-from wys.measure import calibration, false_alarms, first_alarms, in_use, interval, threshold_for
+from wys.measure import (
+    calibration,
+    false_alarms,
+    first_alarms,
+    in_use,
+    in_use_interval,
+    interval,
+    threshold_for,
+)
 
 MINUTE = 60_000
 
@@ -92,3 +100,11 @@ def test_calibration_compares_said_with_happened():
     assert (low["cases"], low["was"]) == (2, 0.0)
     assert (middle["said"], middle["was"]) == (pytest.approx(0.3), 1.0)
     assert (high["cases"], high["was"]) == (2, 1.0)
+
+
+def test_the_interval_of_the_shares_surrounds_them():
+    rows, scores = table(CASES)
+    point = in_use(rows, STUDIED, scores, 0.6)
+    spread = in_use_interval(rows, STUDIED, scores, 0.6)
+    for key, (low, high) in spread.items():
+        assert low <= point[key] <= high and low < high

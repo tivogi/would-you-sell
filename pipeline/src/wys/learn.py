@@ -5,6 +5,7 @@ week before that day. There is no random split and no resampling of rare cases.
 """
 
 import itertools
+import os
 from collections.abc import Callable, Iterator
 from datetime import date, timedelta
 
@@ -29,7 +30,7 @@ STEPS = (
     date(2020, 3, 1),
     TEST_FROM,
 )
-WORKERS = 5
+WORKERS = max(1, (os.cpu_count() or 2) // 2)
 
 
 def signal_names(rows: pl.DataFrame, clock: bool = False) -> list[str]:

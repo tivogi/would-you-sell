@@ -2,21 +2,19 @@
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
 
 import numpy as np
 
 from wys.bars import make_bars
-from wys.detector import DEFAULT, Rule
 from wys.trades import Trades
 
 SECOND = 1000
 STEP_MS = 250
 STEPS = 480  # two minutes
 DELAY_STEPS = 4  # one second between deciding and selling
-BUY_DELAY = 5  # seconds to read the message, type the coin and buy: a quick member
-WATCH = 60
-Kind = Literal["pump", "ordinary"]
+BUY_DELAY = 5  # seconds between the start of the rise and your purchase: a quick person
+LATER = 900  # seconds after the purchase, to say how it ended
+HOUR = 3600
 
 
 class NotPlayable(ValueError):
@@ -24,25 +22,31 @@ class NotPlayable(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class Before:
+    """The hour before the rise. Whoever knew the coin beforehand was buying then."""
+
+    times_usual: float  # value bought, against the median hour of the day before
+    price: float  # what they paid on average, against what you paid
+
+
+@dataclass(frozen=True, slots=True)
 class Round:
-    kind: Kind
     coin: str
-    moment_ms: int
+    opened_ms: int
+    announced_ms: int | None  # None for an ordinary rise
     skipped: bool  # the detector raised the alarm before you bought, so it stayed out
     alert_index: int | None
     price: np.ndarray
-
-    @property
-    def until_ms(self) -> int:
-        return self.bought_ms + STEPS * STEP_MS
+    later: float
+    before: Before | None
 
     @property
     def bought_ms(self) -> int:
-        return self.moment_ms + BUY_DELAY * SECOND
+        return self.opened_ms + BUY_DELAY * SECOND
 
     @property
     def id(self) -> str:
-        stamp = datetime.fromtimestamp(self.moment_ms / 1000, UTC).strftime("%Y%m%d-%H%M%S")
+        stamp = datetime.fromtimestamp(self.opened_ms / 1000, UTC).strftime("%Y%m%d-%H%M%S")
         return f"{self.coin}-{stamp}"
 
     @property
@@ -61,26 +65,34 @@ class Round:
             detector = {"action": "held"}
         else:
             detector = {"action": "sold", "index": self.alert_index}
+        before = self.before and {
+            "timesUsual": round(self.before.times_usual, 1),
+            "price": round(self.before.price, 3),
+        }
         return {
             "id": self.id,
-            "kind": self.kind,
+            "kind": "ordinary" if self.announced_ms is None else "pump",
             "coin": self.coin,
             "boughtAt": self.bought_ms,
-            "announcedAt": self.moment_ms if self.kind == "pump" else None,
+            "announcedAt": self.announced_ms,
             "detector": detector,
+            "before": before,
+            "later": round(self.later, 4),
             "price": [float(f"{p:.5g}") for p in self.price],
         }
 
 
 def build_round(
-    kind: Kind, coin: str, moment_ms: int, trades: Trades, alarm_ms: int | None
+    coin: str,
+    opened_ms: int,
+    trades: Trades,
+    *,
+    announced_ms: int | None = None,
+    alarm_ms: int | None = None,
 ) -> Round:
-    """`moment_ms` is the announcement of a pump, or the start of an ordinary rise.
-
-    `alarm_ms` is when the detector knew, or None if it never raised the alarm.
-    """
-    bought = moment_ms + BUY_DELAY * SECOND
-    price = make_bars(trades, bought, bought + STEPS * STEP_MS, STEP_MS).price
+    """`opened_ms` is when the rise began. `alarm_ms`, when the detector knew, or None if never."""
+    bought = opened_ms + BUY_DELAY * SECOND
+    price = make_bars(trades, bought, bought + (LATER + 1) * SECOND, STEP_MS).price
     if np.isnan(price[0]):
         raise NotPlayable(f"{coin}: nobody had traded yet when you bought")
 
@@ -89,23 +101,29 @@ def build_round(
     index = None if after_buying is None or skipped else after_buying // STEP_MS
     if index is not None and index + DELAY_STEPS >= STEPS:
         index = None
-    return Round(kind, coin, moment_ms, skipped, index, price / price[0])
+    return Round(
+        coin,
+        opened_ms,
+        announced_ms,
+        skipped,
+        index,
+        price[:STEPS] / price[0],
+        float(price[LATER * SECOND // STEP_MS] / price[0]),
+        None if announced_ms is None else hour_before(trades, opened_ms, float(price[0])),
+    )
 
 
-def steepest_minute(trades: Trades, rule: Rule = DEFAULT) -> int:
-    """Start of the strongest one-minute rise of the day, for ordinary rounds.
-
-    It looks at the whole day on purpose: it chooses what to play, it does not predict.
-    """
-    start = int(trades.ms[0] // SECOND * SECOND)
-    bars = make_bars(trades, start, int(trades.ms[-1]), SECOND)
-    log_price = np.log(bars.price)
-    first = rule.memory + rule.gap + rule.reach + WATCH
-    last = log_price.size - BUY_DELAY - STEPS * STEP_MS // SECOND
-    if last <= first:
-        raise NotPlayable("Too few hours of trading that day")
-    rise = log_price[first + 60 : last + 60] - log_price[first:last]
-    return start + (first + int(np.argmax(rise))) * SECOND
+def hour_before(trades: Trades, opened_ms: int, paid: float) -> Before | None:
+    """Who was already in? None when nobody bought, or when there is no usual hour to compare."""
+    hours = (opened_ms - trades.ms) // (HOUR * SECOND)
+    bought = trades.bought & (trades.ms < opened_ms) & (hours < 24)
+    value = np.bincount(hours[bought], weights=(trades.price * trades.amount)[bought], minlength=24)
+    usual = float(np.median(value[1:]))
+    last = bought & (hours == 0)
+    if usual == 0 or not last.any():
+        return None
+    average = value[0] / float(trades.amount[last].sum())
+    return Before(float(value[0]) / usual, average / paid)
 
 
 def looks_scheduled(moment_ms: int, margin_minutes: int = 5) -> bool:

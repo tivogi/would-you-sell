@@ -1,6 +1,6 @@
 import numpy as np
 
-from wys.late import HORIZONS, late_buyers, path_after
+from wys.late import HORIZONS, late_buyers, onset, path_after
 from wys.trades import Trades
 
 
@@ -17,3 +17,14 @@ def test_a_pump_without_a_price_before_it_is_left_out():
     trades = Trades(np.array([100_000]), np.array([1.0]), np.array([1.0]))
     assert path_after(90_000, trades) is None
     assert path_after(140_000, trades)[0] == 1.0
+
+
+def test_the_first_move_can_come_before_the_announced_minute():
+    minute = 10_000_000
+    ms = np.arange(minute - 900_000, minute + 1_300_000, 1000)
+    moved = minute - 40_000
+    trades = Trades(ms, np.where(ms < moved, 1.0, 1.5), np.ones(ms.size))
+    second, path = onset(minute, trades)
+    assert second == -40 and path[0] == 1.5
+    flat = Trades(ms, np.ones(ms.size), np.ones(ms.size))
+    assert onset(minute, flat) is None

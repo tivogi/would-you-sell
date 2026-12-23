@@ -1,7 +1,9 @@
 """From the two public lists to scores. The newest dates are touched only by `newest`."""
 
 import hashlib
+import os
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import astuple, dataclass, replace
 from datetime import timedelta
@@ -17,6 +19,7 @@ from wys.corpus import (
     EMBARGO_DAYS,
     TEST_FROM,
     CoinDay,
+    failed_days,
     ordinary_days,
     parse_announcements,
     pump_days,
@@ -48,11 +51,20 @@ FAMILIES = {  # removed one at a time, to see what each kind of signal is worth
     "number of trades": ("trades", "active"),
     "who is in a hurry": ("rush", "bought"),
 }
-READERS = 6
+READERS = max(1, (os.cpu_count() or 2) // 2)
 CALM_MS = 3 * 60 * 60 * 1000
+SHUFFLES = 10
 
 
 def coin_days(config: dict, data: Path) -> list[CoinDay]:
+    found, _, known = announced(config, data)
+    return found + ordinary_days(found, known, PER_PUMP)
+
+
+def announced(
+    config: dict, data: Path
+) -> tuple[list[CoinDay], list[CoinDay], list[tuple[str, int]]]:
+    """Pumps that worked, announcements that failed, and every announcement on any exchange."""
     text = load_event_list(
         DATASET_URL.format(ref=config["dataset_commit"]),
         config["dataset_sha256"],
@@ -67,7 +79,7 @@ def coin_days(config: dict, data: Path) -> list[CoinDay]:
     known = [(e.symbol, e.announced_ms) for e in parse_events(text, exchange=None)]
     known += [(a.symbol, a.announced_ms) for a in more]
     found = pump_days(parse_events(text), more)
-    return found + ordinary_days(found, known, PER_PUMP)
+    return found, failed_days(found, more), known
 
 
 def collect(days: list[CoinDay], data: Path) -> Counter:
@@ -193,6 +205,13 @@ def develop(rows: pl.DataFrame, studied: pl.DataFrame) -> Development:
     )
 
 
+def frozen(dev: Development) -> Callable[[np.ndarray], np.ndarray]:
+    """The published detector: trained once, with development dates only."""
+    names = signal_names(dev.rows)
+    model = CANDIDATES[CHOSEN]().fit(matrix(dev.rows, names), pumps(dev.rows))
+    return lambda x: model.predict_proba(x)[:, 1]
+
+
 def newest(dev: Development, rows: pl.DataFrame) -> dict[str, np.ndarray]:
     """Trains once on all of development and scores the dates nobody has looked at."""
     scores = {RULE: rows["rule"].to_numpy()}
@@ -221,11 +240,14 @@ def placebo(dev: Development, rows: pl.DataFrame, days: list[CoinDay], data: Pat
     ended = calm["elapsed"].to_numpy() == MOMENTS[-1]
 
     _, first_row, case = np.unique(dev.rows["id"], return_index=True, return_inverse=True)
-    mixed = np.random.default_rng(0).permutation(y[first_row])[case]
-    guesses = CANDIDATES[CHOSEN]().fit(x, mixed).predict_proba(matrix(rows, names))[:, 1]
-    truth, values, _ = at_main(rows, guesses)
+    here = rows.filter(pl.col("elapsed") == MAIN_MOMENT)
+    unseen, truth, guessed = matrix(here, names), pumps(here), []
+    for seed in range(SHUFFLES):
+        mixed = np.random.default_rng(seed).permutation(y[first_row])[case]
+        guesses = CANDIDATES[CHOSEN]().fit(x, mixed).predict_proba(unseen)[:, 1]
+        guessed.append(float(roc_auc_score(truth, guesses)))
     return {
         "rises": int(ended.sum()),
         "alarmed": int((calm_scores[ended] >= dev.thresholds["quick"]).sum()),
-        "shuffled_roc_auc": float(roc_auc_score(truth, values)),
+        "shuffled_roc_auc": [min(guessed), float(np.mean(guessed)), max(guessed)],
     }

@@ -6,23 +6,29 @@ from pathlib import Path
 
 import numpy as np
 
-from wys import report
+from wys import market, report, second
 from wys.charts import small_multiples
 from wys.corpus import TEST_FROM, CoinDay
 from wys.dataset import whole_flow
+from wys.events import DATASET_URL, parse_events
+from wys.measure import in_use_interval
 from wys.published import FEATURES_URL, compare
 from wys.signals import SECOND
 from wys.study import (
     CHOSEN,
+    RULE,
+    announced,
     coin_days,
     collect,
     develop,
+    frozen,
     newest,
     placebo,
     split,
+    summary,
     tables,
 )
-from wys.trades import load_pinned, load_trades
+from wys.trades import load_event_list, load_pinned, load_trades
 
 
 def run(config: dict, root: Path, open_test: bool) -> int:
@@ -47,20 +53,57 @@ def run(config: dict, root: Path, open_test: bool) -> int:
 
     scores = newest(dev, new_rows)
     after = report.final(dev, new_rows, new_days, scores, placebo(dev, new_rows, days, data))
+    more = _second(config, dev, new_rows, new_days, scores, data)
     result = {
         "test_from": TEST_FROM.isoformat(),
         "coin_days": {"pumps": sum(d.pump_ms is not None for d in days), "all": len(days)},
         "development": before,
         "newest": after,
         "published": _published(config, data),
+        "second": more,
     }
     wrong = report.mistakes(new_rows, new_days, scores[CHOSEN], dev.thresholds["quick"])
     panels = [_panel(m, data) for m in wrong.iter_rows(named=True)]
-    trade = report.figure(new_rows, new_days, scores, after)
+    trade = report.figure(new_rows, new_days, scores, after, more)
     report.write(root / "docs", result, _commit(root), trade, small_multiples(panels))
     main = after["scores"][CHOSEN]
     print(f"\nNewest dates: ROC-AUC {main['roc_auc']:.3f}, written to docs/EVALUATION.md")
     return 0
+
+
+def _second(config, dev, rows, studied, scores, data: Path) -> dict:
+    """The questions written in docs/EVALUATION-ADDENDUM.md."""
+    _, failures, known = announced(config, data)
+    first, last = studied["day"].min(), studied["day"].max()
+    failures = [d for d in failures if first <= d.day <= last]
+    collect(failures, data)
+    predict = frozen(dev)
+    days = market.month_of_everything(market.MONTH, data)
+    cache = data / f"market-{market.MONTH:%Y-%m}.parquet"
+    everything, count = market.rises(days, cache, data)
+    text = load_event_list(
+        DATASET_URL.format(ref=config["dataset_commit"]),
+        config["dataset_sha256"],
+        data / "pump_telegram.csv",
+    )
+    return {
+        "intervals": {
+            name: in_use_interval(rows, studied, scores[label], t)
+            for name, label, t in (
+                *((b, CHOSEN, t) for b, t in dev.thresholds.items()),
+                ("rule", RULE, 1.0),
+            )
+        },
+        "one_number": {
+            **summary(rows, second.one_number(rows)),
+            "in_use": second.one_number_in_use(dev, rows, studied),
+        },
+        "published_signals": second.published_score(dev, rows, data),
+        "failed": second.failed(failures, predict, dev.thresholds, data),
+        "market": market.replay(everything, count, predict, dev.thresholds, known, data),
+        "exits": second.exits(rows, scores[CHOSEN], dev.thresholds, data),
+        "seconds": second.seconds_that_cost(parse_events(text), data),
+    }
 
 
 def _published(config: dict, data: Path) -> list[dict]:

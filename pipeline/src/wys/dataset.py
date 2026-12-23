@@ -19,7 +19,7 @@ from wys.signals import (
     minutes_from_half_hour,
     openings,
 )
-from wys.trades import MissingDay, Trades
+from wys.trades import MissingDay, Trades, join
 
 BEFORE, AFTER = 120, 300  # a pump may start up to two minutes early or five minutes late
 MOMENTS = (0, 2, 5, 10, 15, 20, 30, 45, 59)  # seconds after the opening when it is judged
@@ -97,13 +97,6 @@ def rule_scores(flow: Flow, opening: int) -> np.ndarray:
 def gain_after(high: np.ndarray, price: np.ndarray, announced: int) -> float:
     """Best price in the ten minutes after, against the price five minutes before."""
     return float(high[announced - BEFORE : announced + 600].max() / price[announced - 300] - 1)
-
-
-def join(pieces: list[Trades]) -> Trades:
-    return Trades(
-        *(np.concatenate([getattr(p, n) for p in pieces]) for n in ("ms", "price", "amount")),
-        np.concatenate([p.bought for p in pieces]),
-    )
 
 
 def midnight_ms(coin_day: CoinDay) -> int:

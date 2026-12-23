@@ -3,7 +3,7 @@
 import numpy as np
 
 PAPER, INK, SOFT, HAIR = "#F3F7F8", "#1F2A44", "#55617A", "#D3DDE1"
-MODEL, RULE = "#B8264E", "#2F6FA8"  # checked for colour blindness and contrast
+MODEL, NUMBER, RULE = "#B8264E", "#A8690A", "#2F6FA8"  # checked for colour blindness and contrast
 FONT = "Schibsted Grotesk, Segoe UI, Helvetica, Arial, sans-serif"
 
 
@@ -36,7 +36,9 @@ def _dot(x: float, y: float, colour: str) -> str:
 
 
 def trade_off(
-    curves: dict[str, list[tuple[float, float]]], marks: dict[str, tuple[float, float]], limit: int
+    curves: dict[str, list[tuple[float, float]]],
+    marks: dict[str, list[tuple[float, float]]],
+    limit: int,
 ) -> str:
     """Share of pumps caught against false alarms. Up and to the left is better."""
     left, top, right, bottom = 64, 72, 600, 380
@@ -45,7 +47,7 @@ def trade_off(
     body = [
         _text(24, 32, "Pumps caught within a minute, by false alarms allowed", 17, INK,
               font_weight="600"),
-        _text(24, 52, "Newest dates, never used to build or tune anything"),
+        _text(24, 52, "Newest dates, never used to build or tune anything. Dots are the thresholds set beforehand"),
     ]  # fmt: skip
     for share in (0, 0.25, 0.5, 0.75, 1):
         body.append(
@@ -58,12 +60,11 @@ def trade_off(
         _text((left + right) / 2, bottom + 42, "False alarms per 100 ordinary days of one coin",
               text_anchor="middle")
     )  # fmt: skip
-    for (label, points), colour in zip(curves.items(), (MODEL, RULE), strict=True):
+    for (label, points), colour in zip(curves.items(), (MODEL, NUMBER, RULE), strict=True):
         inside = [(a, b) for a, b in points if a <= limit]
         steps = [(x(a), y(b)) for a, b in inside]
         body.append(_path(steps, colour))
-        mark = marks[label]
-        body.append(_dot(x(mark[0]), y(mark[1]), colour))
+        body += [_dot(x(a), y(b), colour) for a, b in marks[label]]
         end = steps[-1][1]
         body.append(f'<rect x="{right + 12}" y="{end - 1}" width="14" height="3" fill="{colour}"/>')
         body.append(_text(right + 32, end + 5, label, 13, INK))
