@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -11,6 +12,7 @@ from pathlib import Path
 import numpy as np
 
 BASE = "https://data.binance.vision/data/spot/daily/aggTrades"
+ATTEMPTS = 4
 
 
 class ChecksumError(RuntimeError):
@@ -26,29 +28,47 @@ class Trades:
     ms: np.ndarray
     price: np.ndarray
     amount: np.ndarray
+    bought: np.ndarray | None = None  # True when the impatient side was the buyer
 
 
 def load_trades(pair: str, day: str, cache: Path) -> Trades:
+    return parse_trades(fetch_trades(pair, day, cache).read_bytes())
+
+
+def fetch_trades(pair: str, day: str, cache: Path) -> Path:
+    """Downloads one coin-day unless it is cached. Days without a file are remembered too."""
     path = cache / f"{pair}-aggTrades-{day}.zip"
+    absent = path.with_suffix(".missing")
+    if absent.exists():
+        raise MissingDay(path.name)
     if not path.exists():
         url = f"{BASE}/{pair}/{path.name}"
-        body = _get(url)
-        verify(body, _get(url + ".CHECKSUM").decode())
         cache.mkdir(parents=True, exist_ok=True)
+        try:
+            body = _get(url)
+        except MissingDay:
+            absent.touch()
+            raise
+        verify(body, _get(url + ".CHECKSUM").decode())
         part = path.with_suffix(".part")
         part.write_bytes(body)
         part.replace(path)
-    return parse_trades(path.read_bytes())
+    return path
 
 
 def load_event_list(url: str, sha256: str, path: Path) -> str:
+    return load_pinned(url, sha256, path).decode("utf-8")
+
+
+def load_pinned(url: str, sha256: str, path: Path) -> bytes:
     if not path.exists():
         body = _get(url)
         verify(body, sha256)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(body)
-    verify(path.read_bytes(), sha256)
-    return path.read_text("utf-8")
+    content = path.read_bytes()
+    verify(content, sha256)
+    return content
 
 
 def verify(body: bytes, checksum_file: str) -> None:
@@ -59,23 +79,34 @@ def verify(body: bytes, checksum_file: str) -> None:
 
 def parse_trades(body: bytes) -> Trades:
     with zipfile.ZipFile(io.BytesIO(body)) as archive:
-        lines = archive.read(archive.namelist()[0]).decode().splitlines()
-    rows = [line.split(",") for line in lines if line[:1].isdigit()]
-    ms = np.array([int(r[5]) for r in rows], dtype=np.int64)
+        text = archive.read(archive.namelist()[0]).lower()
+    if not text[:1].isdigit():  # some archives start with a header
+        text = text.partition(b"\n")[2]
+    text = text.replace(b"true", b"1").replace(b"false", b"0")
+    rows = np.loadtxt(io.BytesIO(text), delimiter=",", usecols=(1, 2, 5, 6), ndmin=2)
+    if rows.size == 0:
+        rows = np.empty((0, 4))
+    ms = rows[:, 2].astype(np.int64)
     if ms.size and ms[0] > 10**14:  # Binance switched spot archives to microseconds in 2025
         ms = ms // 1000
     order = np.argsort(ms, kind="stable")
-    price = np.array([float(r[1]) for r in rows])
-    amount = np.array([float(r[2]) for r in rows])
-    return Trades(ms[order], price[order], amount[order])
+    # The file says whether the buyer was the patient side; the impatient one is the opposite.
+    return Trades(ms[order], rows[order, 0], rows[order, 1], rows[order, 3] == 0)
 
 
 def _get(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "would-you-sell/0.1"})
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.read()
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            raise MissingDay(url) from None
-        raise
+    for attempt in range(ATTEMPTS):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return response.read()
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
+                raise MissingDay(url) from None
+            if attempt == ATTEMPTS - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == ATTEMPTS - 1:
+                raise
+        time.sleep(1 + attempt)
+    raise AssertionError("unreachable")

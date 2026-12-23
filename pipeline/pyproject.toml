@@ -10,6 +10,11 @@ wys = "wys.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
+model = [
+    "lightgbm>=4.7.0",
+    "polars>=2.2.0",
+    "scikit-learn>=1.10.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -20,6 +25,7 @@ packages = ["src/wys"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 
 [tool.ruff]
 line-length = 100

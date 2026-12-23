@@ -27,13 +27,16 @@ class Event:
         return f"{self.symbol}-{stamp}"
 
 
-def parse_events(text: str, exchange: str = "binance") -> list[Event]:
-    """Several groups announce the same pump, often a minute apart. Keep the first of each."""
+def parse_events(text: str, exchange: str | None = "binance") -> list[Event]:
+    """Several groups announce the same pump, often a minute apart. Keep the first of each.
+
+    With `exchange=None`, announcements for every exchange are returned.
+    """
     found = sorted(
         {
             Event(row["symbol"], _to_ms(row["date"], row["hour"]))
             for row in csv.DictReader(io.StringIO(text))
-            if row["exchange"].strip().lower() == exchange
+            if exchange in (None, row["exchange"].strip().lower())
         },
         key=lambda e: (e.symbol, e.announced_ms),
     )

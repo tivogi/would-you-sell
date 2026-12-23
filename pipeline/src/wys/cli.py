@@ -1,5 +1,7 @@
 """wys build: reads candidates.toml, downloads what is missing and writes rounds.json.
 wys late: measures every announced pump for buyers of different speed.
+wys evaluate: compares detectors on development dates. With --open-test it also scores the newest
+dates and writes docs/EVALUATION.md. It needs the `model` dependency group.
 """
 
 import argparse
@@ -29,9 +31,15 @@ def main() -> int:
     build = commands.add_parser("build")
     build.add_argument("--out", type=Path, default=ROOT / "web" / "public" / "rounds.json")
     commands.add_parser("late")
+    evaluate = commands.add_parser("evaluate")
+    evaluate.add_argument("--open-test", action="store_true")
     args = parser.parse_args()
 
     config = tomllib.loads((ROOT / "pipeline" / "candidates.toml").read_text("utf-8"))
+    if args.command == "evaluate":
+        from wys.evaluate import run  # heavy libraries, only needed here
+
+        return run(config, ROOT, args.open_test)
     source = DATASET_URL.format(ref=config["dataset_commit"])
     text = load_event_list(source, config["dataset_sha256"], DATA / "pump_telegram.csv")
     events = parse_events(text)

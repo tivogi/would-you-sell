@@ -1,0 +1,106 @@
+"""Scores a detector. Accuracy is never reported: almost every second is ordinary."""
+
+from collections.abc import Callable
+
+import numpy as np
+import polars as pl
+from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
+
+ROUNDS = 1000
+SAME_ALARM_MS = 30 * 60 * 1000  # alarms closer than this on one coin count as one
+
+
+def ranking(truth: np.ndarray, scores: np.ndarray) -> dict[str, float]:
+    return {
+        "roc_auc": float(roc_auc_score(truth, scores)),
+        "pr_auc": float(average_precision_score(truth, scores)),
+    }
+
+
+def interval(
+    metric: Callable[[np.ndarray, np.ndarray], float],
+    truth: np.ndarray,
+    scores: np.ndarray,
+    days: np.ndarray,
+    seed: int = 0,
+) -> tuple[float, float]:
+    """95% interval from resampling whole days, because cases on one day are not independent."""
+    rng = np.random.default_rng(seed)
+    _, group = np.unique(days, return_inverse=True)
+    members = [np.flatnonzero(group == g) for g in range(group.max() + 1)]
+    values = []
+    for _ in range(ROUNDS):
+        pick = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
+        if 0 < truth[pick].sum() < pick.size:
+            values.append(metric(truth[pick], scores[pick]))
+    low, high = np.percentile(values, [2.5, 97.5])
+    return float(low), float(high)
+
+
+def first_alarms(rows: pl.DataFrame, scores: np.ndarray, threshold: float) -> pl.DataFrame:
+    """The first moment each opening crosses the threshold."""
+    return (
+        rows.select("id", "symbol", "day", "opened_ms", "pump", "elapsed")
+        .with_columns(score=pl.Series(scores))
+        .filter(pl.col("score").is_not_nan() & (pl.col("score") >= threshold))
+        .sort("elapsed")
+        .group_by("id", maintain_order=True)
+        .first()
+    )
+
+
+def false_alarms(alarms: pl.DataFrame) -> int:
+    wrong = alarms.filter(~pl.col("pump")).sort("symbol", "opened_ms")
+    apart = pl.col("opened_ms").diff().over("symbol")
+    return wrong.filter(apart.is_null() | (apart > SAME_ALARM_MS)).height
+
+
+def in_use(
+    rows: pl.DataFrame, studied: pl.DataFrame, scores: np.ndarray, threshold: float
+) -> dict[str, float]:
+    """What a person would live with: pumps caught, how soon, and how often it cries wolf."""
+    alarms = first_alarms(rows, scores, threshold)
+    caught = alarms.filter("pump")
+    announced = studied.filter(pl.col("gain").is_not_null())
+    moved = announced.filter(pl.col("gain") >= 0.05)
+    ordinary_days = studied.filter(pl.col("gain").is_null()).height
+    of_moved = caught.join(moved.select("symbol", "day"), on=["symbol", "day"], how="semi")
+    wrong = false_alarms(alarms)
+    return {
+        "threshold": float(threshold),
+        "announced": announced.height,
+        "caught_of_announced": caught.height / announced.height,
+        "moved": moved.height,
+        "caught_of_moved": of_moved.height / moved.height,
+        "caught_in_5s": of_moved.filter(pl.col("elapsed") <= 5).height / moved.height,
+        "median_seconds": float(of_moved["elapsed"].median() or 0) + 1,
+        "precision": caught.height / max(caught.height + wrong, 1),
+        "ordinary_days": ordinary_days,
+        "false_per_100_days": 100 * wrong / ordinary_days,
+    }
+
+
+def threshold_for(
+    rows: pl.DataFrame, studied: pl.DataFrame, scores: np.ndarray, per_100_days: float
+) -> float:
+    """Lowest threshold that keeps false alarms under the budget. Only for development data."""
+    options = np.unique(scores[~np.isnan(scores)])
+    low, high = 0, options.size - 1
+    while low < high:
+        middle = (low + high) // 2
+        rate = in_use(rows, studied, scores, options[middle])["false_per_100_days"]
+        low, high = (low, middle) if rate <= per_100_days else (middle + 1, high)
+    return float(options[low])
+
+
+def calibration(truth: np.ndarray, probability: np.ndarray, bins: int = 5) -> list[dict]:
+    """Of the cases given about p%, how many were pumps? Bins hold the same number of cases."""
+    out = []
+    for part in np.array_split(np.argsort(probability, kind="stable"), bins):
+        said, was = probability[part].mean(), truth[part].mean()
+        out.append({"cases": int(part.size), "said": float(said), "was": float(was)})
+    return out
+
+
+def brier(truth: np.ndarray, probability: np.ndarray) -> float:
+    return float(brier_score_loss(truth, probability))
