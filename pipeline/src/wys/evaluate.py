@@ -73,7 +73,8 @@ def run(config: dict, root: Path, open_test: bool) -> int:
 
 def _second(config, dev, rows, studied, scores, data: Path) -> dict:
     """The questions written in docs/EVALUATION-ADDENDUM.md."""
-    _, failures, known = announced(config, data)
+    worked, failures, known = announced(config, data)
+    worked = [(d.symbol, d.pump_ms) for d in worked]
     first, last = studied["day"].min(), studied["day"].max()
     failures = [d for d in failures if first <= d.day <= last]
     collect(failures, data)
@@ -100,7 +101,7 @@ def _second(config, dev, rows, studied, scores, data: Path) -> dict:
         },
         "published_signals": second.published_score(dev, rows, data),
         "failed": second.failed(failures, predict, dev.thresholds, data),
-        "market": market.replay(everything, count, predict, dev.thresholds, known, data),
+        "market": market.replay(everything, count, predict, dev.thresholds, known, worked, data),
         "exits": second.exits(rows, scores[CHOSEN], dev.thresholds, data),
         "seconds": second.seconds_that_cost(parse_events(text), data),
     }

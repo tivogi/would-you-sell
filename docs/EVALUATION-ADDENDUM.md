@@ -14,6 +14,8 @@
 
 Also added: intervals for the shares and alarm rates, by resampling days, and ten shuffles of the labels instead of one.
 
+**Added while reading the answer to question 4:** how common the pump shape and the round times are among all sharp rises of that month, and how many of the successful pumps of the month were caught. Without the first, the share of pump-shaped alarms means nothing.
+
 ## What had been seen before
 
 Three of the playable rounds (NEBL and EVX in January 2021, DNT in November 2020) and the first table of late buyers belong to the newest dates and were looked at before the first protocol was written. They did not choose anything in the model. The check on calm hours and the table of probabilities were added after the opening.

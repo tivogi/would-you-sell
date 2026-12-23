@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from wys.market import EARLIER, LATER, explained, pump_shaped
+from wys.market import EARLIER, LATER, explained, near_half_hour, pump_shaped
 from wys.second import BUY_AFTER, SLICE, SLICES, published_signals, sold
 from wys.signals import Flow
 from wys.study import MAIN_MOMENT
@@ -34,6 +34,12 @@ def test_the_shape_of_a_pump_gives_back_half_of_the_climb():
     dumped = 1 + climb * np.clip(1 - (seconds - 1060) / 1200, 0.2, 1)
     assert pump_shaped(dumped, 1000)
     assert not pump_shaped(held, 1000)
+
+
+def test_round_times_are_the_hour_and_the_half_hour():
+    hour = 1_600_002_000_000 // 3_600_000 * 3_600_000
+    near = [m for m in range(60) if near_half_hour(hour + m * 60_000)]
+    assert near == [0, 1, 2, 28, 29, 30, 31, 32, 58, 59]
 
 
 def test_only_a_nearby_announcement_of_the_same_coin_explains_an_alarm():

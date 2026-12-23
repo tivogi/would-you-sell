@@ -1,0 +1,131 @@
+{
+ "threshold": 0.755,
+ "opening": {
+  "coin": "NEBL",
+  "openedAt": 1609621212000,
+  "announcedAt": 1609621200000,
+  "alarmAt": 1609621213000
+ },
+ "rounds": [
+  {
+   "coin": "NEBL",
+   "openedAt": 1613250000000,
+   "announcedAt": 1613250060000,
+   "alarmAt": 1613250001000
+  },
+  {
+   "coin": "OG",
+   "openedAt": 1644782978000,
+   "announcedAt": null,
+   "alarmAt": 1644783020000
+  },
+  {
+   "coin": "SNM",
+   "openedAt": 1559509222000,
+   "announcedAt": 1559509200000,
+   "alarmAt": 1559509223000
+  },
+  {
+   "coin": "BRD",
+   "openedAt": 1608584840000,
+   "announcedAt": null,
+   "alarmAt": 1608584865000
+  },
+  {
+   "coin": "DLT",
+   "openedAt": 1609016411000,
+   "announcedAt": 1609016400000,
+   "alarmAt": 1609016413000
+  },
+  {
+   "coin": "NAV",
+   "openedAt": 1564689588000,
+   "announcedAt": 1564689600000,
+   "alarmAt": 1564689589000
+  },
+  {
+   "coin": "ASR",
+   "openedAt": 1615654746000,
+   "announcedAt": 1615654740000,
+   "alarmAt": 1615654759000
+  },
+  {
+   "coin": "SNM",
+   "openedAt": 1569620243000,
+   "announcedAt": null,
+   "alarmAt": null
+  },
+  {
+   "coin": "GVT",
+   "openedAt": 1613840400000,
+   "announcedAt": 1613840400000,
+   "alarmAt": 1613840401000
+  },
+  {
+   "coin": "DLT",
+   "openedAt": 1537056864000,
+   "announcedAt": null,
+   "alarmAt": 1537056904000
+  },
+  {
+   "coin": "WINGS",
+   "openedAt": 1541609941000,
+   "announcedAt": 1541610060000,
+   "alarmAt": 1541609942000
+  },
+  {
+   "coin": "ADX",
+   "openedAt": 1608347198000,
+   "announcedAt": null,
+   "alarmAt": null
+  },
+  {
+   "coin": "ARDR",
+   "openedAt": 1604332811000,
+   "announcedAt": 1604332800000,
+   "alarmAt": 1604332812000
+  },
+  {
+   "coin": "PHB",
+   "openedAt": 1638118803000,
+   "announcedAt": 1638118800000,
+   "alarmAt": 1638118804000
+  },
+  {
+   "coin": "RDN",
+   "openedAt": 1613337342000,
+   "announcedAt": null,
+   "alarmAt": null
+  },
+  {
+   "coin": "SNGLS",
+   "openedAt": 1610398804000,
+   "announcedAt": 1610398800000,
+   "alarmAt": 1610398805000
+  },
+  {
+   "coin": "NXS",
+   "openedAt": 1632326402000,
+   "announcedAt": 1632326400000,
+   "alarmAt": 1632326403000
+  },
+  {
+   "coin": "VIA",
+   "openedAt": 1613054731000,
+   "announcedAt": null,
+   "alarmAt": 1613054758000
+  },
+  {
+   "coin": "FXS",
+   "openedAt": 1632070806000,
+   "announcedAt": 1632070800000,
+   "alarmAt": 1632070811000
+  },
+  {
+   "coin": "NXS",
+   "openedAt": 1612385583000,
+   "announcedAt": null,
+   "alarmAt": 1612385621000
+  }
+ ]
+}

@@ -245,10 +245,10 @@ def _result(result: dict) -> list[str]:
         "",
         *_table(["", "ROC-AUC", "PR-AUC"], ranking),
         (
-            f"**What the model adds is precision, not discovery.** Volume alone already ranks these "
-            f"cases at {one['roc_auc']:.3f}, so {main['roc_auc']:.3f} says little by itself. The "
-            "difference shows where a person would use it: more pumps for fewer false alarms, and "
-            "sooner."
+            f"**ROC-AUC flatters every detector here.** Volume alone already ranks these cases at "
+            f"{one['roc_auc']:.3f}, so {main['roc_auc']:.3f} says little by itself. What the model "
+            "earns is in the first table, where a person would use it: more pumps for fewer false "
+            "alarms, and more of them within five seconds."
         ),
         "",
         (
@@ -275,7 +275,7 @@ def _market(result: dict) -> list[str]:
                 f"{r['unlisted_per_100_coin_days']:.1f}",
             ]
         )
-    strict = m["in_use"]["careful"]
+    strict, everyone = m["in_use"]["careful"], m["among_all"]
     return [
         "## A whole month of the whole market",
         "",
@@ -299,11 +299,20 @@ def _market(result: dict) -> list[str]:
         ),
         (
             f"**{strict['precision']:.0%} of the strict alarms match a known announcement.** That is "
-            "the lower bound, because no list is complete. Shaped like a pump means that the price "
-            "peaked within five minutes and had given back at least half of the climb half an hour "
-            f"later. {strict['near_half_hour']} of the {strict['alarms']} opened within two minutes "
-            "of a round hour or half hour, which is when groups act; chance would give 13%. Every "
-            "alarm is listed in [evaluation.json](evaluation.json), to be checked one by one."
+            f"the lower bound, because no list is complete. They include {strict['worked_caught']} "
+            f"of the {m['worked']} pumps that the lists call successful that month."
+        ),
+        "",
+        (
+            f"The other alarms do not look like chance. {strict['near_half_hour']} of the "
+            f"{strict['alarms']} opened within two minutes of a round hour or half hour, which is "
+            f"when groups act, against {everyone['near_half_hour']:.0%} of all the sharp rises of "
+            f"the month. {strict['pump_shaped']} have the shape of a pump, against "
+            f"{everyone['pump_shaped']:.0%} of all rises: the price peaked within five minutes and "
+            "had given back at least half of the climb half an hour later. "
+            f"{strict['unlisted_with_both']} have both and are on neither list. They are probably "
+            "pumps nobody recorded, but prices alone cannot prove it, so they count as wrong. Every "
+            "alarm is in [evaluation.json](evaluation.json), to be checked one by one."
         ),
         "",
     ]
@@ -394,12 +403,11 @@ def _exits(result: dict) -> list[str]:
             ["Sell after", "Never bought", "Median", "Mean", "Lost money", "Worst tenth"], rows
         ),
         (
-            f"**It protects, it does not pay.** Often it rings before the purchase, so there is "
+            f"**It avoids losses and gives up gains.** Often it rings before the purchase, so there is "
             f"nothing to sell. It loses money in {careful['losing']:.0%} of the pumps against "
             f"{wait['losing']:.0%} for selling at 30 seconds, and it earns less on average "
             f"({careful['mean']:.2f} against {wait['mean']:.2f}), because it leaves while the price "
-            "is still climbing. Nobody can choose the 30 seconds beforehand either: the same wait on "
-            "a pump that has already turned is a loss."
+            "is still climbing."
         ),
         "",
     ]
@@ -473,7 +481,9 @@ def _cheating(result: dict) -> list[str]:
         ),
         (
             f"- **Shuffled answers.** Trained {SHUFFLES} times on labels in random order, it scores "
-            f"{middle:.2f} on average, between {low:.2f} and {high:.2f}. Guessing is 0.50."
+            f"{middle:.2f} on average, from {low:.2f} to {high:.2f}. Guessing is 0.50. One shuffle "
+            "can land far from it, because most signals rise and fall together: whatever side it "
+            "takes by chance, it takes with all of them."
         ),
         "",
         (
