@@ -1,5 +1,6 @@
 """Runs the evaluation from start to end."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -17,6 +18,7 @@ from wys.study import (
     collect,
     develop,
     newest,
+    placebo,
     split,
     tables,
 )
@@ -44,18 +46,13 @@ def run(config: dict, root: Path, open_test: bool) -> int:
         return 0
 
     scores = newest(dev, new_rows)
-    after = report.final(dev, new_rows, new_days, scores)
-    body = load_pinned(
-        FEATURES_URL.format(ref=config["dataset_commit"]),
-        config["features_sha256"],
-        data / "features_25S.csv.gz",
-    )
+    after = report.final(dev, new_rows, new_days, scores, placebo(dev, new_rows, days, data))
     result = {
         "test_from": TEST_FROM.isoformat(),
         "coin_days": {"pumps": sum(d.pump_ms is not None for d in days), "all": len(days)},
         "development": before,
         "newest": after,
-        "published": compare(body),
+        "published": _published(config, data),
     }
     wrong = report.mistakes(new_rows, new_days, scores[CHOSEN], dev.thresholds["quick"])
     panels = [_panel(m, data) for m in wrong.iter_rows(named=True)]
@@ -64,6 +61,16 @@ def run(config: dict, root: Path, open_test: bool) -> int:
     main = after["scores"][CHOSEN]
     print(f"\nNewest dates: ROC-AUC {main['roc_auc']:.3f}, written to docs/EVALUATION.md")
     return 0
+
+
+def _published(config: dict, data: Path) -> list[dict]:
+    """Slow and always the same for the same file, so it is computed once."""
+    done = data / f"published-{config['features_sha256'][:12]}.json"
+    if not done.exists():
+        url = FEATURES_URL.format(ref=config["dataset_commit"])
+        body = load_pinned(url, config["features_sha256"], data / "features_25S.csv.gz")
+        done.write_text(json.dumps(compare(body)), "utf-8")
+    return json.loads(done.read_text("utf-8"))
 
 
 def _panel(mistake: dict, data: Path) -> dict:

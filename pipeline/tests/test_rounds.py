@@ -35,44 +35,44 @@ def market(jump_at: float | None, size: float = 0.05, seconds: int = 600) -> Tra
 
 
 def test_you_pay_the_price_five_seconds_after_the_announcement():
-    r = build_round("pump", "AAA", MOMENT, market(20), RULE)
+    r = build_round("pump", "AAA", MOMENT, market(20), None)
     assert r.bought_ms == MOMENT + BUY_DELAY * 1000
     assert r.price.size == STEPS and r.price[0] == 1.0
 
 
 def test_renaming_the_coin_changes_nothing_but_the_name():
     trades = market(20)
-    a = build_round("pump", "AAA", MOMENT, trades, RULE)
-    b = build_round("pump", "SQUIDGAME", MOMENT, trades, RULE)
+    a = build_round("pump", "AAA", MOMENT, trades, MOMENT + 9000)
+    b = build_round("pump", "SQUIDGAME", MOMENT, trades, MOMENT + 9000)
     np.testing.assert_array_equal(a.price, b.price)
     assert (a.alert_index, a.skipped) == (b.alert_index, b.skipped)
 
 
 def test_detector_sells_one_second_after_it_decides():
-    r = build_round("pump", "AAA", MOMENT, market(20), RULE)
-    # The climb starts 15 s after buying, so no alert can come before that.
-    assert not r.skipped and 15 * 4 < r.alert_index < 21 * 4
+    r = build_round("pump", "AAA", MOMENT, market(20), MOMENT + 25_000)
+    assert r.alert_index == 20 * 4  # you bought at 5 s and the alarm rang at 25 s
     assert r.detector_result == r.price[r.alert_index + DELAY_STEPS]
 
 
-def test_detector_stays_out_when_the_alarm_came_before_you_bought():
-    r = build_round("pump", "AAA", MOMENT, market(-10), RULE)
+@pytest.mark.parametrize("seconds", [-20, 2, 5])
+def test_detector_stays_out_when_the_alarm_came_before_you_bought(seconds):
+    r = build_round("pump", "AAA", MOMENT, market(-10), MOMENT + seconds * 1000)
     assert r.skipped and r.alert_index is None and r.detector_result == 1.0
 
 
-def test_detector_holds_to_the_end_when_nothing_happens():
-    r = build_round("ordinary", "AAA", MOMENT, market(None), RULE)
+@pytest.mark.parametrize("alarm", [None, MOMENT + 124_500])
+def test_detector_holds_when_it_has_no_time_to_sell(alarm):
+    r = build_round("ordinary", "AAA", MOMENT, market(None), alarm)
     assert not r.skipped and r.alert_index is None
     assert r.detector_result == r.price[-1]
 
 
-def test_a_coin_without_history_is_rejected():
+def test_a_coin_nobody_had_traded_is_rejected():
     late = market(20)
-    keep = late.ms > MOMENT
+    keep = late.ms > MOMENT + 10_000
+    trades = Trades(late.ms[keep], late.price[keep], late.amount[keep])
     with pytest.raises(NotPlayable):
-        build_round(
-            "pump", "AAA", MOMENT, Trades(late.ms[keep], late.price[keep], late.amount[keep]), RULE
-        )
+        build_round("pump", "AAA", MOMENT, trades, None)
 
 
 def test_steepest_minute_finds_the_rise():
@@ -90,8 +90,8 @@ def test_rises_near_a_round_hour_may_be_unlisted_pumps(clock, scheduled):
 
 
 def test_contract_accepts_real_rounds_and_rejects_broken_ones():
-    pump = build_round("pump", "AAA", MOMENT, market(20), RULE)
-    plain = build_round("ordinary", "BBB", MOMENT, market(None), RULE)
+    pump = build_round("pump", "AAA", MOMENT, market(20), MOMENT + 25_000)
+    plain = build_round("ordinary", "BBB", MOMENT, market(None), None)
     document = to_document([pump, plain], "abc")
     assert [r["detector"]["action"] for r in document["rounds"]] == ["sold", "held"]
     assert document["rounds"][1]["announcedAt"] is None

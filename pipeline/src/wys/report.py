@@ -22,7 +22,7 @@ from wys.study import (
     summary,
 )
 
-LIMIT = 20  # false alarms per 100 days shown in the figure
+LIMIT = 25  # false alarms per 100 days shown in the figure
 SIZES = ((0.0, 0.05), (0.05, 0.10), (0.10, 0.30), (0.30, np.inf))
 
 
@@ -39,7 +39,11 @@ def developed(dev: Development) -> dict:
 
 
 def final(
-    dev: Development, rows: pl.DataFrame, studied: pl.DataFrame, scores: dict[str, np.ndarray]
+    dev: Development,
+    rows: pl.DataFrame,
+    studied: pl.DataFrame,
+    scores: dict[str, np.ndarray],
+    checks: dict,
 ) -> dict:
     truth, values, _ = at_main(rows, scores[CHOSEN])
     chance = dev.calibrate.predict(values)
@@ -67,6 +71,7 @@ def final(
         "brier": brier(truth, chance),
         "brier_of_guessing_the_average": brier(truth, np.full(truth.size, truth.mean())),
         "calibration": calibration(truth, chance),
+        "placebo": checks,
     }
 
 
@@ -138,7 +143,7 @@ def as_json(value: object) -> str:
     return json.dumps(tidy(value), indent=1) + "\n"
 
 
-def markdown(result: dict, commit: str) -> str:
+def markdown(result: dict) -> str:
     dev, new, published = result["development"], result["newest"], result["published"]
     main, rule, use = new["scores"][CHOSEN], new["scores"][RULE], new["in_use"]
     low, high = main["roc_auc_95"]
@@ -147,7 +152,7 @@ def markdown(result: dict, commit: str) -> str:
         "# Evaluation",
         "",
         (
-            f"Written by `uv run --group model wys evaluate --open-test` at commit `{commit}`. "
+            f"Written by `uv run --group model wys evaluate --open-test` at commit `{result['commit']}`. "
             "Every number also lives in [evaluation.json](evaluation.json)."
         ),
         "",
@@ -221,7 +226,7 @@ def markdown(result: dict, commit: str) -> str:
         "|---|---|---|",
     ]
     for size in new["by_size"]:
-        upper = f"to {size['to']:.0%}" if np.isfinite(size["to"]) else "or more"
+        upper = f"to {size['to']:.0%}" if size["to"] else "or more"
         share = f"{size['caught'] / size['pumps']:.0%}" if size["pumps"] else "none"
         lines.append(f"| {size['from']:.0%} {upper} | {size['pumps']} | {share} |")
     first, second = new["by_source"]["sapienza"], new["by_source"]["ardia"]
@@ -236,14 +241,36 @@ def markdown(result: dict, commit: str) -> str:
         "",
         (
             f"Brier score {new['brier']:.3f}, against {new['brier_of_guessing_the_average']:.3f} for "
-            "always answering the average. Cases sorted in five equal groups:"
+            "always answering the average."
         ),
         "",
-        "| Said, on average | Were pumps |",
-        "|---|---|",
+        "| Chance given | Cases | Said, on average | Were pumps |",
+        "|---|---|---|---|",
     ]
-    lines += [f"| {c['said']:.0%} | {c['was']:.0%} |" for c in new["calibration"]]
+    for c in new["calibration"]:
+        told = f"{c['said']:.0%} | {c['was']:.0%}" if c["cases"] else "none | none"
+        lines.append(f"| {c['from']:.0%} to {c['to']:.0%} | {c['cases']} | {told} |")
+    placebo = new["placebo"]
     lines += [
+        "",
+        "## Is it cheating?",
+        "",
+        "Two checks that a detector with a hidden shortcut would fail.",
+        "",
+        (
+            f"- **Same coins, same days, more than three hours before the pump.** With the looser "
+            f"threshold it raises the alarm in {placebo['alarmed']} of {placebo['rises']} sharp "
+            "rises. It has not learned which days or coins are suspicious."
+        ),
+        (
+            f"- **Shuffled answers.** Trained on labels in random order, it scores "
+            f"{placebo['shuffled_roc_auc']:.2f}, which is guessing."
+        ),
+        "",
+        (
+            "Every signal is also recomputed with the future replaced by nonsense "
+            "(`tests/test_signals.py`). None of them may change."
+        ),
         "",
         "## How it was chosen",
         "",
@@ -323,9 +350,10 @@ def markdown(result: dict, commit: str) -> str:
 
 def write(folder: Path, result: dict, commit: str, trade: str, errors: str) -> None:
     (folder / "img").mkdir(parents=True, exist_ok=True)
+    numbers = as_json({"commit": commit, **result})
     for name, text in (
-        ("evaluation.json", as_json(result)),
-        ("EVALUATION.md", markdown(result, commit)),
+        ("evaluation.json", numbers),
+        ("EVALUATION.md", markdown(json.loads(numbers))),
         ("img/trade-off.svg", trade),
         ("img/errors.svg", errors),
     ):

@@ -86,9 +86,9 @@ def test_interval_surrounds_a_perfect_and_a_useless_score():
     assert low < 0.5 < high
 
 
-def test_calibration_bins_compare_said_with_happened():
-    truth = np.array([0, 0, 0, 1, 1, 1])
-    assert calibration(truth, np.array([0.1, 0.1, 0.1, 0.8, 0.8, 0.8]), 2) == [
-        {"cases": 3, "said": pytest.approx(0.1), "was": 0.0},
-        {"cases": 3, "said": pytest.approx(0.8), "was": 1.0},
-    ]
+def test_calibration_compares_said_with_happened():
+    truth = np.array([0, 0, 1, 1, 1])
+    low, middle, _, high = calibration(truth, np.array([0.05, 0.05, 0.3, 0.95, 1.0]))
+    assert (low["cases"], low["was"]) == (2, 0.0)
+    assert (middle["said"], middle["was"]) == (pytest.approx(0.3), 1.0)
+    assert (high["cases"], high["was"]) == (2, 1.0)

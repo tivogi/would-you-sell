@@ -7,7 +7,7 @@ from typing import Literal
 import numpy as np
 
 from wys.bars import make_bars
-from wys.detector import DEFAULT, Rule, first_alert
+from wys.detector import DEFAULT, Rule
 from wys.trades import Trades
 
 SECOND = 1000
@@ -15,7 +15,7 @@ STEP_MS = 250
 STEPS = 480  # two minutes
 DELAY_STEPS = 4  # one second between deciding and selling
 BUY_DELAY = 5  # seconds to read the message, type the coin and buy: a quick member
-WATCH = 60  # seconds the detector watches the coin before you buy
+WATCH = 60
 Kind = Literal["pump", "ordinary"]
 
 
@@ -31,6 +31,10 @@ class Round:
     skipped: bool  # the detector raised the alarm before you bought, so it stayed out
     alert_index: int | None
     price: np.ndarray
+
+    @property
+    def until_ms(self) -> int:
+        return self.bought_ms + STEPS * STEP_MS
 
     @property
     def bought_ms(self) -> int:
@@ -69,23 +73,20 @@ class Round:
 
 
 def build_round(
-    kind: Kind, coin: str, moment_ms: int, trades: Trades, rule: Rule = DEFAULT
+    kind: Kind, coin: str, moment_ms: int, trades: Trades, alarm_ms: int | None
 ) -> Round:
-    """`moment_ms` is the announcement of a pump, or the start of an ordinary rise."""
+    """`moment_ms` is the announcement of a pump, or the start of an ordinary rise.
+
+    `alarm_ms` is when the detector knew, or None if it never raised the alarm.
+    """
     bought = moment_ms + BUY_DELAY * SECOND
-    end = bought + STEPS * STEP_MS
-    price = make_bars(trades, bought, end, STEP_MS).price
+    price = make_bars(trades, bought, bought + STEPS * STEP_MS, STEP_MS).price
+    if np.isnan(price[0]):
+        raise NotPlayable(f"{coin}: nobody had traded yet when you bought")
 
-    history = rule.memory + rule.gap + rule.reach
-    seconds = make_bars(trades, bought - (history + WATCH) * SECOND, end, SECOND)
-    if np.isnan(seconds.price[0]):
-        raise NotPlayable(f"{coin}: no trades early enough to know what is normal")
-
-    alert = first_alert(seconds, rule, since=history)
-    # A one-second bar is only known once that second is over, hence the + 1.
-    after_buying = None if alert is None else alert + 1 - history - WATCH
+    after_buying = None if alarm_ms is None else alarm_ms - bought
     skipped = after_buying is not None and after_buying <= 0
-    index = None if after_buying is None or skipped else after_buying * SECOND // STEP_MS
+    index = None if after_buying is None or skipped else after_buying // STEP_MS
     if index is not None and index + DELAY_STEPS >= STEPS:
         index = None
     return Round(kind, coin, moment_ms, skipped, index, price / price[0])

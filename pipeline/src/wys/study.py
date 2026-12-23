@@ -3,7 +3,7 @@
 import hashlib
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from dataclasses import astuple, dataclass
+from dataclasses import astuple, dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -49,6 +49,7 @@ FAMILIES = {  # removed one at a time, to see what each kind of signal is worth
     "who is in a hurry": ("rush", "bought"),
 }
 READERS = 6
+CALM_MS = 3 * 60 * 60 * 1000
 
 
 def coin_days(config: dict, data: Path) -> list[CoinDay]:
@@ -200,3 +201,31 @@ def newest(dev: Development, rows: pl.DataFrame) -> dict[str, np.ndarray]:
         model = CANDIDATES[CHOSEN]().fit(matrix(dev.rows, names), pumps(dev.rows))
         scores[label] = model.predict_proba(matrix(rows, names))[:, 1]
     return {label: so_far(rows, s) for label, s in scores.items()}
+
+
+def placebo(dev: Development, rows: pl.DataFrame, days: list[CoinDay], data: Path) -> dict:
+    """Two ways to catch a shortcut: the calm hours of pump days, and labels in random order."""
+    names = signal_names(rows)
+    x, y = matrix(dev.rows, names), pumps(dev.rows)
+    model = CANDIDATES[CHOSEN]().fit(x, y)
+    first, last = rows["day"].min(), rows["day"].max()
+    hidden = [replace(d, pump_ms=None) for d in days if d.pump_ms and first <= d.day <= last]
+    announced = {d.id: d.pump_ms for d in days if d.pump_ms}
+    with ProcessPoolExecutor(READERS) as pool:
+        found = [s for s in pool.map(_Load(data), hidden, chunksize=4) if s]
+    calm = pl.DataFrame(
+        [r for s in found for r in s.rows if r["opened_ms"] < announced[s.day.id] - CALM_MS],
+        infer_schema_length=None,
+    )
+    calm_scores = so_far(calm, model.predict_proba(matrix(calm, names))[:, 1])
+    ended = calm["elapsed"].to_numpy() == MOMENTS[-1]
+
+    _, first_row, case = np.unique(dev.rows["id"], return_index=True, return_inverse=True)
+    mixed = np.random.default_rng(0).permutation(y[first_row])[case]
+    guesses = CANDIDATES[CHOSEN]().fit(x, mixed).predict_proba(matrix(rows, names))[:, 1]
+    truth, values, _ = at_main(rows, guesses)
+    return {
+        "rises": int(ended.sum()),
+        "alarmed": int((calm_scores[ended] >= dev.thresholds["quick"]).sum()),
+        "shuffled_roc_auc": float(roc_auc_score(truth, values)),
+    }

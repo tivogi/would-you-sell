@@ -1,7 +1,9 @@
 """wys build: reads candidates.toml, downloads what is missing and writes rounds.json.
 wys late: measures every announced pump for buyers of different speed.
 wys evaluate: compares detectors on development dates. With --open-test it also scores the newest
-dates and writes docs/EVALUATION.md. It needs the `model` dependency group.
+dates and writes docs/EVALUATION.md.
+wys alarms: asks the learned detector about each round and writes pipeline/alarms.json.
+The last two need the `model` dependency group.
 """
 
 import argparse
@@ -9,6 +11,7 @@ import json
 import sys
 import tomllib
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -17,11 +20,20 @@ import numpy as np
 
 from wys.events import DATASET_URL, Event, parse_events
 from wys.late import HORIZONS, late_buyers, path_after
-from wys.rounds import DELAY_STEPS, STEP_MS, Round, build_round, looks_scheduled, steepest_minute
-from wys.trades import BASE, MissingDay, load_event_list, load_trades
+from wys.rounds import (
+    DELAY_STEPS,
+    STEP_MS,
+    Kind,
+    Round,
+    build_round,
+    looks_scheduled,
+    steepest_minute,
+)
+from wys.trades import BASE, MissingDay, Trades, load_event_list, load_trades
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "pipeline" / "data"
+ALARMS = ROOT / "pipeline" / "alarms.json"
 SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000
 
 
@@ -33,6 +45,7 @@ def main() -> int:
     commands.add_parser("late")
     evaluate = commands.add_parser("evaluate")
     evaluate.add_argument("--open-test", action="store_true")
+    commands.add_parser("alarms")
     args = parser.parse_args()
 
     config = tomllib.loads((ROOT / "pipeline" / "candidates.toml").read_text("utf-8"))
@@ -45,14 +58,14 @@ def main() -> int:
     events = parse_events(text)
     if args.command == "late":
         return _late(events)
+    if args.command == "alarms":
+        return _alarms(events, config)
     return _build(events, config, args.out)
 
 
 def _build(events: list[Event], config: dict, out: Path) -> int:
-    with ThreadPoolExecutor(4) as pool:
-        pumps = pool.map(_pump, _find(events, config["pumps"]))
-        ordinary = pool.map(lambda c: _ordinary(c, events), config["ordinary"])
-        rounds = sorted([*pumps, *ordinary], key=lambda r: r.moment_ms)
+    known = json.loads(ALARMS.read_text("utf-8"))
+    rounds = _rounds(events, config, lambda r: known["alarms"][r.id])
 
     document = to_document(rounds, config["dataset_commit"])
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -61,6 +74,31 @@ def _build(events: list[Event], config: dict, out: Path) -> int:
     part.replace(out)
     _report(rounds, out)
     return 0
+
+
+def _alarms(events: list[Event], config: dict) -> int:
+    from wys.alarms import Playable, alarm_times  # heavy libraries, only needed here
+    from wys.study import coin_days, tables
+
+    evaluation = json.loads((ROOT / "docs" / "evaluation.json").read_text("utf-8"))
+    threshold = evaluation["newest"]["in_use"]["quick"]["threshold"]
+    rows, _ = tables(coin_days(config, DATA), DATA)
+    playable = [
+        Playable(r.id, r.coin, r.bought_ms, r.until_ms)
+        for r in _rounds(events, config, lambda _: None)
+    ]
+    found = alarm_times(playable, rows, threshold, DATA)
+    document = {"threshold": threshold, "alarms": found}
+    ALARMS.write_text(json.dumps(document, indent=1) + "\n", "utf-8", newline="\n")
+    print(f"{sum(a is not None for a in found.values())} alarms in {len(found)} rounds")
+    return 0
+
+
+def _rounds(events: list[Event], config: dict, alarm: Callable[[Round], int | None]) -> list[Round]:
+    with ThreadPoolExecutor(4) as pool:
+        pumps = pool.map(lambda e: _pump(e, alarm), _find(events, config["pumps"]))
+        ordinary = pool.map(lambda c: _ordinary(c, events, alarm), config["ordinary"])
+        return sorted([*pumps, *ordinary], key=lambda r: r.moment_ms)
 
 
 def _late(events: list[Event]) -> int:
@@ -110,12 +148,19 @@ def _find(events: list[Event], ids: list[str]) -> list[Event]:
     return [known[i] for i in ids]
 
 
-def _pump(event: Event) -> Round:
+def _pump(event: Event, alarm: Callable[[Round], int | None]) -> Round:
     trades = load_trades(f"{event.symbol}BTC", event.day, DATA / "raw")
-    return build_round("pump", event.symbol, event.announced_ms, trades)
+    return _with_alarm("pump", event.symbol, event.announced_ms, trades, alarm)
 
 
-def _ordinary(candidate: str, events: list[Event]) -> Round:
+def _with_alarm(
+    kind: Kind, coin: str, moment: int, trades: Trades, alarm: Callable[[Round], int | None]
+) -> Round:
+    silent = build_round(kind, coin, moment, trades, None)
+    return build_round(kind, coin, moment, trades, alarm(silent))
+
+
+def _ordinary(candidate: str, events: list[Event], alarm: Callable[[Round], int | None]) -> Round:
     coin, day = candidate.split(" ")
     trades = load_trades(f"{coin}BTC", day, DATA / "raw")
     moment = steepest_minute(trades)
@@ -124,7 +169,7 @@ def _ordinary(candidate: str, events: list[Event]) -> Round:
         raise ValueError(f"{candidate} is within seven days of {near[0].id}")
     if looks_scheduled(moment):
         raise ValueError(f"{candidate} starts near a round hour, so it may be an unlisted pump")
-    return build_round("ordinary", coin, moment, trades)
+    return _with_alarm("ordinary", coin, moment, trades, alarm)
 
 
 def _report(rounds: list[Round], out: Path) -> None:

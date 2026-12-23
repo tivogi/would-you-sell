@@ -23,3 +23,19 @@ The fixed rule works, but nobody had measured how often it is wrong. A learned m
 - **Oversampling pumps (SMOTE).** It invents cases by mixing real ones from different dates. Class weights do the same job without inventing anything.
 - **Scoring every second.** ROC-AUC would be close to 1 for any detector, because almost all seconds are quiet.
 - **A deep network.** With 330 pumps to learn from, it would memorise them.
+
+## Result, added after opening the test
+
+| On the newest dates | Pumps caught | False alarms per 100 coin-days |
+|---|---|---|
+| Model, budget of 1 | 80% | 1.4 |
+| Model, budget of 5 | 88% | 5.5 |
+| Fixed rule | 76% | 23.8 |
+
+The model catches more pumps with fewer false alarms at both thresholds, so by point 8 it replaces the rule.
+
+Three things learned on the way:
+
+- **The kind of model matters little.** Boosted trees, randomised trees and a logistic regression end within 0.01 of ROC-AUC. The signals and the clean comparison do the work.
+- **No kind of signal is essential.** Removing price, value, trade count or order flow costs less than 0.01. They tell the same story in different ways.
+- **One flaw in the measurement was found afterwards and left as it is.** Each pump is judged only in the first minute after its first sharp rise. If the real climb starts later, it counts as missed. Fixing it now, after seeing the test, would raise the score, so it is written down in [ERRORS.md](../ERRORS.md) instead.

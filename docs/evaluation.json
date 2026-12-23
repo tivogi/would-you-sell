@@ -1,0 +1,504 @@
+{
+ "commit": "760772e",
+ "test_from": "2020-10-01",
+ "coin_days": {
+  "pumps": 478,
+  "all": 3346
+ },
+ "development": {
+  "scores": {
+   "LightGBM": {
+    "roc_auc": 0.9655,
+    "pr_auc": 0.8776,
+    "roc_auc_95": [
+     0.9524,
+     0.9779
+    ],
+    "pr_auc_95": [
+     0.8477,
+     0.9072
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "Extra trees": {
+    "roc_auc": 0.9676,
+    "pr_auc": 0.8807,
+    "roc_auc_95": [
+     0.9544,
+     0.9798
+    ],
+    "pr_auc_95": [
+     0.8495,
+     0.9113
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "Logistic regression": {
+    "roc_auc": 0.9606,
+    "pr_auc": 0.842,
+    "roc_auc_95": [
+     0.9446,
+     0.9748
+    ],
+    "pr_auc_95": [
+     0.7972,
+     0.8849
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "Blend of the three": {
+    "roc_auc": 0.9669,
+    "pr_auc": 0.8855,
+    "roc_auc_95": [
+     0.9533,
+     0.98
+    ],
+    "pr_auc_95": [
+     0.856,
+     0.9151
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "Extra trees and the clock": {
+    "roc_auc": 0.9784,
+    "pr_auc": 0.9209,
+    "roc_auc_95": [
+     0.9669,
+     0.9887
+    ],
+    "pr_auc_95": [
+     0.8953,
+     0.9464
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "without price": {
+    "roc_auc": 0.9632,
+    "pr_auc": 0.8611,
+    "roc_auc_95": [
+     0.9493,
+     0.9761
+    ],
+    "pr_auc_95": [
+     0.8261,
+     0.8938
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "without amount traded": {
+    "roc_auc": 0.9684,
+    "pr_auc": 0.8854,
+    "roc_auc_95": [
+     0.9544,
+     0.9806
+    ],
+    "pr_auc_95": [
+     0.8518,
+     0.9175
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "without number of trades": {
+    "roc_auc": 0.9662,
+    "pr_auc": 0.8769,
+    "roc_auc_95": [
+     0.9546,
+     0.978
+    ],
+    "pr_auc_95": [
+     0.8466,
+     0.9093
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "without who is in a hurry": {
+    "roc_auc": 0.9665,
+    "pr_auc": 0.8735,
+    "roc_auc_95": [
+     0.9533,
+     0.9786
+    ],
+    "pr_auc_95": [
+     0.8424,
+     0.906
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   },
+   "Fixed rule": {
+    "roc_auc": 0.9027,
+    "pr_auc": 0.754,
+    "roc_auc_95": [
+     0.8761,
+     0.9278
+    ],
+    "pr_auc_95": [
+     0.7064,
+     0.8005
+    ],
+    "pumps": 245,
+    "ordinary": 2131
+   }
+  },
+  "in_use": {
+   "careful": {
+    "threshold": 0.9317,
+    "announced": 276,
+    "caught_of_announced": 0.6051,
+    "moved": 245,
+    "caught_of_moved": 0.6776,
+    "caught_in_5s": 0.5224,
+    "median_seconds": 3.0,
+    "precision": 0.9126,
+    "ordinary_days": 1607,
+    "false_per_100_days": 0.9956
+   },
+   "quick": {
+    "threshold": 0.755,
+    "announced": 276,
+    "caught_of_announced": 0.7899,
+    "moved": 245,
+    "caught_of_moved": 0.8735,
+    "caught_in_5s": 0.7714,
+    "median_seconds": 1.0,
+    "precision": 0.7315,
+    "ordinary_days": 1607,
+    "false_per_100_days": 4.9782
+   }
+  },
+  "days": [
+   "2018-09-01",
+   "2020-09-23"
+  ]
+ },
+ "newest": {
+  "days": [
+   "2020-10-08",
+   "2022-04-17"
+  ],
+  "scores": {
+   "Fixed rule": {
+    "roc_auc": 0.8576,
+    "pr_auc": 0.6772,
+    "roc_auc_95": [
+     0.8152,
+     0.902
+    ],
+    "pr_auc_95": [
+     0.5983,
+     0.7556
+    ],
+    "pumps": 128,
+    "ordinary": 2134
+   },
+   "Extra trees": {
+    "roc_auc": 0.967,
+    "pr_auc": 0.8515,
+    "roc_auc_95": [
+     0.9426,
+     0.9847
+    ],
+    "pr_auc_95": [
+     0.7791,
+     0.9091
+    ],
+    "pumps": 128,
+    "ordinary": 2134
+   },
+   "Extra trees and the clock": {
+    "roc_auc": 0.9763,
+    "pr_auc": 0.8918,
+    "roc_auc_95": [
+     0.9544,
+     0.9907
+    ],
+    "pr_auc_95": [
+     0.8298,
+     0.9408
+    ],
+    "pumps": 128,
+    "ordinary": 2134
+   }
+  },
+  "by_moment": {
+   "Fixed rule": [
+    {
+     "moment": 0,
+     "roc_auc": 0.8186,
+     "pr_auc": 0.5669
+    },
+    {
+     "moment": 2,
+     "roc_auc": 0.8421,
+     "pr_auc": 0.6526
+    },
+    {
+     "moment": 5,
+     "roc_auc": 0.849,
+     "pr_auc": 0.6693
+    },
+    {
+     "moment": 10,
+     "roc_auc": 0.8518,
+     "pr_auc": 0.6744
+    },
+    {
+     "moment": 15,
+     "roc_auc": 0.8576,
+     "pr_auc": 0.6772
+    },
+    {
+     "moment": 20,
+     "roc_auc": 0.8574,
+     "pr_auc": 0.6766
+    },
+    {
+     "moment": 30,
+     "roc_auc": 0.8602,
+     "pr_auc": 0.6858
+    },
+    {
+     "moment": 45,
+     "roc_auc": 0.8646,
+     "pr_auc": 0.6867
+    },
+    {
+     "moment": 59,
+     "roc_auc": 0.8659,
+     "pr_auc": 0.6911
+    }
+   ],
+   "Extra trees": [
+    {
+     "moment": 0,
+     "roc_auc": 0.9507,
+     "pr_auc": 0.7712
+    },
+    {
+     "moment": 2,
+     "roc_auc": 0.9569,
+     "pr_auc": 0.8055
+    },
+    {
+     "moment": 5,
+     "roc_auc": 0.963,
+     "pr_auc": 0.8244
+    },
+    {
+     "moment": 10,
+     "roc_auc": 0.9662,
+     "pr_auc": 0.8434
+    },
+    {
+     "moment": 15,
+     "roc_auc": 0.967,
+     "pr_auc": 0.8515
+    },
+    {
+     "moment": 20,
+     "roc_auc": 0.9684,
+     "pr_auc": 0.8577
+    },
+    {
+     "moment": 30,
+     "roc_auc": 0.9687,
+     "pr_auc": 0.8652
+    },
+    {
+     "moment": 45,
+     "roc_auc": 0.9698,
+     "pr_auc": 0.8765
+    },
+    {
+     "moment": 59,
+     "roc_auc": 0.9728,
+     "pr_auc": 0.879
+    }
+   ],
+   "Extra trees and the clock": [
+    {
+     "moment": 0,
+     "roc_auc": 0.9702,
+     "pr_auc": 0.8708
+    },
+    {
+     "moment": 2,
+     "roc_auc": 0.9742,
+     "pr_auc": 0.8781
+    },
+    {
+     "moment": 5,
+     "roc_auc": 0.9762,
+     "pr_auc": 0.8874
+    },
+    {
+     "moment": 10,
+     "roc_auc": 0.9764,
+     "pr_auc": 0.8905
+    },
+    {
+     "moment": 15,
+     "roc_auc": 0.9763,
+     "pr_auc": 0.8918
+    },
+    {
+     "moment": 20,
+     "roc_auc": 0.977,
+     "pr_auc": 0.8956
+    },
+    {
+     "moment": 30,
+     "roc_auc": 0.9769,
+     "pr_auc": 0.895
+    },
+    {
+     "moment": 45,
+     "roc_auc": 0.9768,
+     "pr_auc": 0.8989
+    },
+    {
+     "moment": 59,
+     "roc_auc": 0.9796,
+     "pr_auc": 0.9011
+    }
+   ]
+  },
+  "in_use": {
+   "careful": {
+    "threshold": 0.9317,
+    "announced": 146,
+    "caught_of_announced": 0.7192,
+    "moved": 131,
+    "caught_of_moved": 0.8015,
+    "caught_in_5s": 0.5802,
+    "median_seconds": 3.0,
+    "precision": 0.8974,
+    "ordinary_days": 848,
+    "false_per_100_days": 1.4151
+   },
+   "quick": {
+    "threshold": 0.755,
+    "announced": 146,
+    "caught_of_announced": 0.7877,
+    "moved": 131,
+    "caught_of_moved": 0.8779,
+    "caught_in_5s": 0.7786,
+    "median_seconds": 1.0,
+    "precision": 0.7099,
+    "ordinary_days": 848,
+    "false_per_100_days": 5.5425
+   },
+   "rule": {
+    "threshold": 1.0,
+    "announced": 146,
+    "caught_of_announced": 0.6781,
+    "moved": 131,
+    "caught_of_moved": 0.7557,
+    "caught_in_5s": 0.7023,
+    "median_seconds": 1.0,
+    "precision": 0.3289,
+    "ordinary_days": 848,
+    "false_per_100_days": 23.8208
+   }
+  },
+  "by_size": [
+   {
+    "from": 0.0,
+    "to": 0.05,
+    "pumps": 15,
+    "caught": 0
+   },
+   {
+    "from": 0.05,
+    "to": 0.1,
+    "pumps": 16,
+    "caught": 8
+   },
+   {
+    "from": 0.1,
+    "to": 0.3,
+    "pumps": 43,
+    "caught": 37
+   },
+   {
+    "from": 0.3,
+    "to": null,
+    "pumps": 72,
+    "caught": 70
+   }
+  ],
+  "by_source": {
+   "sapienza": {
+    "pumps": 45,
+    "caught": 40
+   },
+   "ardia": {
+    "pumps": 101,
+    "caught": 75
+   }
+  },
+  "brier": 0.0157,
+  "brier_of_guessing_the_average": 0.0534,
+  "calibration": [
+   {
+    "from": 0.0,
+    "to": 0.1,
+    "cases": 2080,
+    "said": 0.0096,
+    "was": 0.0072
+   },
+   {
+    "from": 0.1,
+    "to": 0.5,
+    "cases": 73,
+    "said": 0.2313,
+    "was": 0.2055
+   },
+   {
+    "from": 0.5,
+    "to": 0.9,
+    "cases": 14,
+    "said": 0.7512,
+    "was": 0.7857
+   },
+   {
+    "from": 0.9,
+    "to": 1.0,
+    "cases": 95,
+    "said": 0.9828,
+    "was": 0.9158
+   }
+  ],
+  "placebo": {
+   "rises": 301,
+   "alarmed": 2,
+   "shuffled_roc_auc": 0.4529
+  }
+ },
+ "published": [
+  {
+   "split": "Their five folds, dates mixed",
+   "pumps": 317,
+   "precision": 0.9658,
+   "recall": 0.8896,
+   "f1": 0.9261,
+   "roc_auc": 0.9999
+  },
+  {
+   "split": "Oldest 70% to train, newest 30% to test",
+   "pumps": 95,
+   "precision": 0.9667,
+   "recall": 0.9158,
+   "f1": 0.9405,
+   "roc_auc": 0.9999
+  }
+ ]
+}

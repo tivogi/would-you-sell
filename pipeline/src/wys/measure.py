@@ -93,12 +93,23 @@ def threshold_for(
     return float(options[low])
 
 
-def calibration(truth: np.ndarray, probability: np.ndarray, bins: int = 5) -> list[dict]:
-    """Of the cases given about p%, how many were pumps? Bins hold the same number of cases."""
+RANGES = ((0.0, 0.1), (0.1, 0.5), (0.5, 0.9), (0.9, 1.0))
+
+
+def calibration(truth: np.ndarray, probability: np.ndarray) -> list[dict]:
+    """Of the cases given about p%, how many were pumps?"""
     out = []
-    for part in np.array_split(np.argsort(probability, kind="stable"), bins):
-        said, was = probability[part].mean(), truth[part].mean()
-        out.append({"cases": int(part.size), "said": float(said), "was": float(was)})
+    for low, high in RANGES:
+        here = (probability >= low) & ((probability < high) | (high == 1.0))
+        out.append(
+            {
+                "from": low,
+                "to": high,
+                "cases": int(here.sum()),
+                "said": float(probability[here].mean()) if here.any() else None,
+                "was": float(truth[here].mean()) if here.any() else None,
+            }
+        )
     return out
 
 
