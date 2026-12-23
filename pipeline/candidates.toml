@@ -1,0 +1,19 @@
+# The rounds people can play. Everything else is decided by code.
+dataset_commit = "d71250d4cb055dde2d415c8cba38a0dcd6eb6e16"
+dataset_sha256 = "7ca4d2ac21b02888a269af6dd8a56415074d86f1e5e51e5de314f536a6a3b593"
+
+# Picked by hand to show different endings: a tenfold spike, a fast collapse, a slow climb.
+# Two of the six end below what you paid. Over all events, `wys late` finds 28% two minutes
+# after the announcement for an order sent five seconds late.
+pumps = [
+  "NEBL-20210102-2100",
+  "EVX-20210109-2100",
+  "CTXC-20200603-1600",
+  "DATA-20180929-1900",
+  "BNT-20180120-1900",
+  "NAV-20190801-2000",
+]
+
+# Sharp rises of the same kind of coin, with no announcement within seven days and
+# not starting near a round hour. That does not prove nobody organised them.
+ordinary = ["FUEL 2019-09-09", "POWR 2019-09-24", "DNT 2020-11-05", "APPC 2020-02-15"]
