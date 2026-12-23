@@ -16,4 +16,5 @@ __pycache__/
 node_modules/
 dist/
 coverage/
+web/e2e/out/
 .DS_Store

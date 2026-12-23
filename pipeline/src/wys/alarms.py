@@ -1,7 +1,7 @@
 """When does the learned detector raise the alarm in each playable round?
 
 Each round is judged by a model that had seen nothing from the week before it, nor anything later.
-The answers go to alarms.json, so building the rounds needs neither the model nor its data.
+The answers go to chosen.json, so building the rounds needs neither the model nor its data.
 """
 
 from collections.abc import Callable

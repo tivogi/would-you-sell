@@ -1,6 +1,6 @@
 # 0002. The player buys five seconds after the announcement
 
-**Status:** accepted, 2026-12-23
+**Status:** the five seconds stand. What they are counted from was changed by [0006](0006-count-from-the-rise.md), 2026-12-23
 
 ## Context
 

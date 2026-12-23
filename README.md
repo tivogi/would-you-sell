@@ -1,86 +1,96 @@
-# Would you sell?
+# Would you sell in time?
 
-A real crypto pump replays second by second, at the speed it happened. You put in $100 and choose when to sell. Then you see the peak, what you got, and what a detector that never looks at the future would have done.
+A coin shoots up and you put in $100. It really happened, second by second, at this speed. It may be a scam run from Telegram or a rise like any other. You choose when to sell, against a detector that cannot see the future either.
 
-![Result of a round: the player sold at $642, the peak was $1,008 and the detector left at $239](docs/img/result.png)
+![A real pump from December 2020: $100 becomes $452 in 75 seconds, the player sells, and the price falls without them](docs/img/round.gif)
 
-> **Status:** the data, the detector, its evaluation and the design of the main screen are finished. The web version is in progress.
+*The climb is sped up here. In the game it lasts what it lasted.*
 
-## What the data says
+## Three findings
 
-A Telegram group names a coin and thousands of people rush to buy it. How much do a few seconds cost? Measured on 314 announced pumps on Binance between 2018 and 2021:
+**Five seconds are enough to be late.** Whoever buys five seconds after the rise begins has lost money a quarter of an hour later in 67% of 305 announced pumps. At second zero it is 35%.
 
-| Order sent after the announcement | Median result of $1, 15 minutes later | Share that lost money |
-|---|---|---|
-| 0 seconds | 1.03 | 35% |
-| 5 seconds | 1.00 | 49% |
-| 20 seconds | 0.97 | 67% |
+**A learned detector catches 80% of the pumps with 1.4 false alarms per 100 days of one coin.** The best single number, how much is being traded against the usual, catches 63% with 3.1. Both were measured on dates that built nothing.
 
-Reproduce it with `uv run wys late`. Fees and the effect of your own order are not included, and both would make it worse.
+**In a whole month of the whole market, 13 of its 80 alarms match a known announcement.** Almost half of the others rang near a round hour or half hour, when groups act and three times what chance would give. Some are probably pumps nobody wrote down. They still count as wrong.
 
-## How good is the detector?
+![Pumps caught by false alarms allowed, for the model, the single number and the first rule](docs/img/trade-off.svg)
 
-**ROC-AUC 0.967** (95% interval 0.943 to 0.985) at telling a coordinated pump from an ordinary sharp rise, 15 seconds after it starts. It was measured once, on 128 pumps and 2,134 ordinary rises from dates it had never seen. A fixed rule scores 0.858 on the same cases.
+|  | Pumps caught | False alarms per 100 coin-days | ROC-AUC | PR-AUC |
+|---|---|---|---|---|
+| **Model** | 80% (74% to 87%) | 1.4 (0.6 to 2.3) | 0.967 (0.943 to 0.985) | 0.852 |
+| One number | 63% (56% to 72%) | 3.1 (1.9 to 4.4) | 0.961 (0.935 to 0.980) | 0.785 |
+| Fixed rule | 76% (68% to 82%) | 23.8 (19.4 to 28.6) | 0.858 (0.815 to 0.902) | 0.677 |
 
-![Pumps caught by false alarms allowed: the learned model stays well above the fixed rule](docs/img/trade-off.svg)
+Pumps of 5% or more, October 2020 to April 2022, with 95% intervals. ROC-AUC looks excellent for everybody here, even for one number, so it is the last thing to look at. The [full report](docs/EVALUATION.md) also has what the alarm is worth as advice, the announcements that failed, and [five mistakes](docs/ERRORS.md) looked at one by one.
 
-At one false alarm every 70 days of a coin, it catches 80% of the pumps that moved the price by 5% or more, usually within 3 seconds. The full report, with its mistakes, is in [docs/EVALUATION.md](docs/EVALUATION.md) and [docs/ERRORS.md](docs/ERRORS.md).
+## How it avoids fooling itself
 
-## The part I care about
-
-Detectors trained on the past often look great for the wrong reasons. Here each one has a check:
-
-| Way to fool yourself | What stops it |
+| Way to look better than you are | What stops it |
 |---|---|
-| A signal peeks at the future | Every signal is recomputed with the future replaced by nonsense. If a value changes, the test fails. A deliberate leak must be caught too |
-| Random split: seconds of the same pump on both sides | Split by date, with a week dropped in between |
-| Trying things until the test looks good | The rules were [written and committed](docs/adr/0005-learned-detector.md) before the test was opened |
-| Easy cases inflate the score | Quiet seconds are left out. Every case is a sharp rise |
-| Learning which coins or days are suspicious | It never sees the name, and in the calm hours of pump days it is wrong in 2 of 301 rises |
+| A signal peeks at the future | Every signal is recomputed with the future replaced by nonsense. If a value changes, the test fails. Three deliberate leaks must be caught too |
+| Seconds of the same pump on both sides of the split | Split by date, with a week dropped in between |
+| Trying things until the test looks good | The rules were [committed](docs/adr/0005-learned-detector.md) before opening the test, and so were the [later questions](docs/EVALUATION-ADDENDUM.md) |
+| Easy cases | Quiet seconds are left out: every case is a sharp rise |
+| No simple rival | One number, a fixed rule and the published kind of signals run on the same cases |
+| Rounds that flatter the detector | A [rule](docs/adr/0007-rounds-by-rule.md) picks them, and it never looks at what the detector did |
+
+## What is new here
+
+[La Morgia et al.](https://doi.org/10.1145/3561300) published one of the two lists used here, and a detector for it. This project reruns their method (F1 0.926, against the 0.945 of the paper), then asks a harder question. Theirs separates a pump from every other moment, and most moments are quiet. This one separates it from other sharp rises, in seconds, on later dates, and then on a month of 250 coins with nothing left out. And it lets you feel the answer with your own thumb.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A[Two lists of announced pumps] --> B[Python pipeline]
+  A[Two public lists of announcements] --> B[Python pipeline]
   C[Binance public trades] --> B
-  B --> M[Learned detector]
-  M --> E2[Evaluation report]
+  B --> M[Detector]
+  M --> R[Evaluation report]
   M --> D{{JSON contract}}
   D --> E[Static game]
 ```
 
-Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), visual decisions in [docs/DESIGN.md](docs/DESIGN.md), and the reasons behind them in [docs/adr](docs/adr/README.md).
+Python runs once. The page is 80 KB of compressed code and 73 KB of prices, with no server, no cookies and no requests to anybody else. More in [architecture](docs/ARCHITECTURE.md), [design](docs/DESIGN.md) and [decisions](docs/adr/README.md).
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/).
+Play, with [Node](https://nodejs.org) 22.18 or later:
+
+```
+cd web
+npm ci
+npm run dev
+```
+
+Check, with [uv](https://docs.astral.sh/uv/):
 
 ```
 cd pipeline
 uv sync --group model
 uv run pytest
-uv run wys build    # downloads what it needs and writes web/public/rounds.json
-uv run wys late     # downloads every event day, a few minutes the first time
-uv run --group model wys evaluate              # compares models on development dates
-uv run --group model wys evaluate --open-test  # also writes docs/EVALUATION.md
+uv run wys build     # downloads what the rounds need and writes web/public/rounds.json
+uv run wys late      # what a few seconds cost, counted from the announced minute
+uv run --group model wys evaluate --open-test   # writes docs/EVALUATION.md
+uv run --group model wys choose                 # picks the rounds
 ```
 
-The evaluation downloads 6,238 small files (411 MB) the first time and then takes about three minutes on six cores. No graphics card is needed.
+The full evaluation downloads about 14,000 small files, 2.3 GB, the first time. After that it takes five minutes on six cores, without a graphics card.
 
-Then open `design/key-screen.html` in a browser.
+In `web`, `npm test` checks the rules of the game and `npm run e2e` plays a whole game in a real browser.
 
 ## Limits
 
-- The trades are from one exchange and from 2018 to 2022.
-- The replay assumes your order does not move the price.
-- "Ordinary" rounds have no recorded announcement. That is not proof that nobody organised them.
+- One exchange, pairs against bitcoin, 2018 to 2022.
+- The replay assumes your order does not move the price and charges no fees. Real life would be worse.
+- An ordinary rise is one without a recorded announcement. That does not prove nobody organised it.
 - The detector was measured on historical files. Live, the delay of the connection would be added.
+- As advice to sell, the alarm avoids losses and gives up gains: it often rings before you have even bought.
 
-This is a game about how scams work, not financial advice.
+This is a game about how a scam works, not financial advice.
 
 ## Credits
 
-Events: [SystemsLab-Sapienza/pump-and-dump-dataset](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) (MIT) and Ardia and Bluteau (2024), [Twitter and cryptocurrency pump-and-dumps](https://doi.org/10.1016/j.irfa.2024.103479), data at [doi.org/10.5281/zenodo.12019080](https://doi.org/10.5281/zenodo.12019080) (CC BY 4.0). Trades: [Binance public data](https://data.binance.vision). Motion: [ola](https://github.com/franciscop/ola) (MIT). Type: Anybody and Schibsted Grotesk (OFL).
+Announcements: [SystemsLab-Sapienza/pump-and-dump-dataset](https://github.com/SystemsLab-Sapienza/pump-and-dump-dataset) (MIT) and Ardia and Bluteau, [Twitter and cryptocurrency pump-and-dumps](https://doi.org/10.1016/j.irfa.2024.103479), 2024, [data](https://doi.org/10.5281/zenodo.12019080) (CC BY 4.0). Trades: [Binance public data](https://data.binance.vision). Type: Anybody and Schibsted Grotesk (OFL).
 
-Built with [Claude Code](https://claude.com/claude-code). The prompts for each stage are in [prompts](prompts/README.md).
+Built with [Claude Code](https://claude.com/claude-code). The prompt of each stage is in [prompts](prompts/README.md).

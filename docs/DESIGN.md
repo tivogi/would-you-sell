@@ -26,25 +26,31 @@ The amount of money is the picture. As it rises, the figure gets **wider**, not 
 
 ## Layout
 
-One figure, one shape, one button. The button is a fifth of the screen so that nobody has to aim. The right edge of the shape is now: to its right nothing is painted because nothing has happened.
+One figure, one shape, one button. The button runs along the bottom of the screen so that nobody has to aim. The right edge of the shape is now: to its right nothing is painted because nothing has happened.
+
+The dotted line is what you paid, always marked `$100`. Three marks tell who sold where, by shape and not by colour: a circle for you, a square for the detector, a triangle for the peak. The hollow circle is where you pressed, and the solid one is where you were paid.
+
+## The second that hurts
+
+A sale takes one second, and that second is the most honest part of the game. The price you pressed at stays on screen, the figure keeps moving, and then the words say both numbers: "You pressed at $76 and got $72". After that the chart goes on without you, ten times faster, with a second figure below: what you would have if you had waited.
 
 ## Motion
 
 | What moves | Why | How |
 |---|---|---|
-| Width of the figure | Shows the size of the gain | `ola`, about 260 ms, can change target at any time |
-| Colour of the screen | Shows how far from calm you are | `ola`, same clock |
-| One breath on arrival | Teaches that the figure can stretch | Once, 420 ms out and 700 ms back |
+| Width of the figure | Shows the size of the gain | A spring without bounce, about 260 ms, that can change target at any time |
+| Colour of the screen | Shows how far from calm you are | The same spring and the same clock |
+| The title on arrival | Teaches that letters can stretch with the price | It follows the opening pump, once |
 
-`ola` 0.9 KB, MIT, version in `design/vendor`. It was chosen because the target changes several times per second and it bends towards the new one without restarting.
+The spring is `web/src/glide.ts`, a few lines of our own. The first version used a small library, `ola`, which breaks if the clock of the browser goes back. A critically damped spring has an exact formula, so it gives the same answer at 30 or 144 frames per second.
 
 **Reduced motion:** width and colour jump to their value. The chart still advances, because it is the content.
 
-Measured at 60 frames per second in a headless browser at 1440 by 900.
-
 ## States
 
-Ready, live, selling, result with a gain, result with a loss (ash), never sold, detector stayed out, detector fooled, loading, rounds unavailable. Gains and losses are told by the figure and the words, never by colour alone.
+Start, live, selling, sold and waiting, result, total, where this comes from, loading, and rounds unavailable. In a result: gain, loss, same, near the top, never sold; and for the detector: sold, held, never bought. Gains and losses are told by the figure and the words, never by colour alone.
+
+Each state is checked on seven screens, from 1440 by 900 to 320 by 568 and a phone lying down, in both languages. `npm run e2e` fails if a word is cut.
 
 ## References
 
@@ -59,4 +65,4 @@ Ready, live, selling, result with a gain, result with a loss (ash), never sold, 
 
 Rounded cards, gradients, neon on black, uppercase labels, arrows on buttons, confetti, or sound that starts on its own.
 
-Open `design/key-screen.html` to see it move. `?at=71` freezes a live moment, `?sold=95` opens a result, `?r=nav` and `?r=powr` load other rounds, `?l=en` switches language.
+`design/key-screen.html` is the first sketch, kept to show where the idea came from. The game in `web/` is the reference now.

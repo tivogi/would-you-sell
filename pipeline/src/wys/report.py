@@ -271,11 +271,13 @@ def _market(result: dict) -> list[str]:
                 f"{r['alarms']}",
                 f"{r['per_day']:.1f}",
                 f"{r['listed']} ({r['precision']:.0%}, {_span(*r['precision_95'])})",
-                f"{r['listed_or_shaped']} ({r['listed_or_shaped_share']:.0%})",
                 f"{r['unlisted_per_100_coin_days']:.1f}",
             ]
         )
     strict, everyone = m["in_use"]["careful"], m["among_all"]
+    unlisted = [a for a in strict["each"] if not a["listed"]]
+    on_time = sum(a["near_half_hour"] for a in unlisted)
+    expected = everyone["near_half_hour"] * len(unlisted)
     return [
         "## A whole month of the whole market",
         "",
@@ -292,7 +294,6 @@ def _market(result: dict) -> list[str]:
                 "Alarms",
                 "Per day",
                 "On either list",
-                "Listed, or shaped like a pump",
                 "Unlisted, per 100 coin-days",
             ],
             rows,
@@ -304,15 +305,25 @@ def _market(result: dict) -> list[str]:
         ),
         "",
         (
-            f"The other alarms do not look like chance. {strict['near_half_hour']} of the "
-            f"{strict['alarms']} opened within two minutes of a round hour or half hour, which is "
-            f"when groups act, against {everyone['near_half_hour']:.0%} of all the sharp rises of "
-            f"the month. {strict['pump_shaped']} have the shape of a pump, against "
-            f"{everyone['pump_shaped']:.0%} of all rises: the price peaked within five minutes and "
-            "had given back at least half of the climb half an hour later. "
-            f"{strict['unlisted_with_both']} have both and are on neither list. They are probably "
-            "pumps nobody recorded, but prices alone cannot prove it, so they count as wrong. Every "
-            "alarm is in [evaluation.json](evaluation.json), to be checked one by one."
+            f"**The clock says the lists miss some.** Groups act on the hour or the half hour. Of "
+            f"the {len(unlisted)} strict alarms on neither list, {on_time} opened within two "
+            f"minutes of one. Among all the sharp rises of the month the share is "
+            f"{everyone['near_half_hour']:.0%}, so {expected:.0f} would be expected. The model never "
+            "sees the clock. Some of them are probably pumps nobody recorded, but this cannot prove "
+            "which, so all of them count as wrong."
+        ),
+        "",
+        (
+            "**The shape says nothing.** The plan was to use it as a second hint: a peak within five "
+            "minutes, and half of the climb given back half an hour later. "
+            f"{strict['pump_shaped'] / strict['alarms']:.0%} of the strict alarms have it, and so do "
+            f"{everyone['pump_shaped']:.0%} of all sharp rises. In these markets most rises end like "
+            "that, with a group behind them or without one."
+        ),
+        "",
+        (
+            "Every alarm is in [evaluation.json](evaluation.json) with its coin and its second, to "
+            "be checked one by one."
         ),
         "",
     ]

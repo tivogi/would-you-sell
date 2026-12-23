@@ -12,9 +12,16 @@ uv sync --group model
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
 uv run wys build     # writes web/public/rounds.json
-uv run wys late      # measures every announced pump
+uv run wys late      # what a few seconds cost
 uv run --group model wys evaluate    # models on development dates only
-uv run --group model wys alarms      # detector for each round, writes alarms.json
+uv run --group model wys choose      # picks the rounds by rule, writes chosen.json
+
+cd web
+npm ci
+npm test
+npm run build && npm run e2e         # needs CHROMIUM=<path> or playwright's own browser
+node e2e/pictures.ts en              # one picture per state, then e2e/sheet.py
+node e2e/film.ts                     # the README film and the link picture
 ```
 
 ## Rules
@@ -26,8 +33,10 @@ uv run --group model wys alarms      # detector for each round, writes alarms.js
 5. No number goes in the README unless a command in this repo prints it.
 6. Data stays out of git. `web/public/rounds.json` is the exception: it is small and derived.
 7. The word "scam" is only used for rounds with a recorded announcement.
-8. The dates from October 2020 on have been opened once. Do not tune anything with them: a new idea needs new dates.
-9. One motion engine: `ola`. New movement must show data or answer an action.
+8. The dates from October 2020 on are open. Do not tune anything with them: a new idea needs new dates.
+9. One motion engine: `web/src/glide.ts`. New movement must show data or answer an action.
+10. The rounds come from `wys choose`. Never add one by hand.
+11. The game rules live in `web/src/game.ts`, pure and without a clock. The screen only draws them.
 
 ## Done means
 

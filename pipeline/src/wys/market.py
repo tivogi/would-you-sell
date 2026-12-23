@@ -167,9 +167,6 @@ def replay(
             "listed_or_shaped_share": float((listed | shaped).mean()),
             "unlisted_per_100_coin_days": 100 * int((~listed).sum()) / studied,
             "near_half_hour": int(sum(a["near_half_hour"] for a in told)),
-            "unlisted_with_both": int(
-                sum(a["near_half_hour"] and a["pump_shaped"] and not a["listed"] for a in told)
-            ),
             "worked_caught": sum(
                 any(
                     explained(c, a["opened_ms"], [(c, ms)])

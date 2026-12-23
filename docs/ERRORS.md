@@ -14,7 +14,7 @@ The three false alarms the model was most sure of, and the two largest pumps it 
 
 ## Are the false alarms false?
 
-At the strict threshold there are 13, and 46% of them open within two minutes of a round hour or half hour. Among all ordinary rises it is 15%, close to the 13% expected by chance. Groups announce at round times, so some of those alarms are probably pumps nobody listed. They still count as errors in every number of the report.
+At the strict threshold 13 ordinary rises set it off, which the report counts as 12 because two rang together. Of those rises, 46% open within two minutes of a round hour or half hour. Among all ordinary rises it is 15%, close to the 13% expected by chance. Groups announce at round times, so some of those alarms are probably pumps nobody listed. The [month of the whole market](EVALUATION.md#a-whole-month-of-the-whole-market) shows the same. They still count as errors in every number of the report.
 
 ## What would help next
 
