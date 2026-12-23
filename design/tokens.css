@@ -1,0 +1,10 @@
+/* Greed has a temperature. Colours describe heat, never "up is green, down is red". */
+:root {
+  --ice: #dce7ea;
+  --euphoria: #ff6f91;
+  --greed: #ffb21a;
+  --ash: #a9b4ba;
+  --ink: #1f2a44;
+  --price: "Anybody", system-ui, sans-serif;
+  --text: "Schibsted Grotesk", system-ui, sans-serif;
+}

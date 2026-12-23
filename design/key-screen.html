@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>¿Vendías a tiempo?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,400..900&family=Schibsted+Grotesk:wght@400..800&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--ice);color:var(--ink);font:500 1.125rem/1.45 var(--text);-webkit-tap-highlight-color:transparent}
+#heat{position:fixed;inset:0;width:100%;height:100%;display:block}
+main{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;padding:env(safe-area-inset-top) 0 0}
+header{display:flex;justify-content:space-between;gap:1rem;padding:clamp(1rem,2.4vw,2rem) clamp(1rem,3vw,2.75rem) 0;align-items:start}
+.status{max-width:34ch;font-size:clamp(1.05rem,1.5vw,1.4rem);line-height:1.3;font-weight:600;text-wrap:balance}
+.lang{display:flex;gap:.25rem;flex:none;margin:-.55rem -.6rem 0 0}
+.lang button{font:600 1rem var(--text);color:inherit;background:none;border:0;padding:.5rem .6rem;cursor:pointer;opacity:1;min-height:44px}
+.lang button[aria-pressed=true]{opacity:1;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:.35em}
+.money{align-self:start;padding:clamp(.5rem,2vh,1.5rem) clamp(1rem,3vw,2.75rem) 0;white-space:nowrap;overflow:visible}
+#price{font-family:var(--price);font-weight:800;line-height:.86;letter-spacing:-.035em;display:block;width:max-content;margin-left:-.035em;font-variant-numeric:tabular-nums}
+#note{font-size:clamp(1rem,1.35vw,1.25rem);line-height:1.35;margin-top:1.1rem;font-weight:600;white-space:normal;max-width:38ch;text-wrap:pretty}
+#note:empty{display:none}
+.ready #note{font-size:clamp(1.35rem,2.5vw,2.25rem);line-height:1.2;max-width:27ch;letter-spacing:-.012em}
+footer{padding:0}
+#act{display:block;width:100%;height:clamp(116px,21vh,210px);border:0;background:var(--ink);color:var(--ice);cursor:pointer;font-family:var(--price);font-weight:800;font-size:min(11vh,17vw,7.2rem);line-height:1;letter-spacing:-.02em;font-stretch:112%;padding-bottom:env(safe-area-inset-bottom);touch-action:manipulation;transition:font-stretch .16s cubic-bezier(.2,.9,.3,1.3)}
+#act:active{font-stretch:62%}
+#act:disabled{cursor:default}
+:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+#act:focus-visible{outline:5px solid var(--ice);outline-offset:-14px}
+#marks{position:fixed;inset:0;pointer-events:none}
+.mark{position:absolute;font-weight:700;font-size:clamp(.95rem,1.25vw,1.2rem);line-height:1.2;white-space:nowrap;opacity:0}
+.mark.on{opacity:1}
+.mark b{font:800 1.5em/1 var(--price);font-stretch:90%;display:block;font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (max-height:520px){#act{height:92px;font-size:3rem}}
+@media (prefers-reduced-motion:reduce){#act{transition:none}}
+@media (max-width:480px){#act{font-size:15.5vw}}
+</style>
+</head>
+<body>
+<canvas id="heat" aria-hidden="true"></canvas>
+<div id="marks" aria-hidden="true"></div>
+<main>
+  <header><p class="status" id="status"></p>
+    <div class="lang" role="group" aria-label="Idioma / Language"><button data-l="es" aria-pressed="true">Español</button><button data-l="en" aria-pressed="false">English</button></div>
+  </header>
+  <div class="money"><div id="price">$100</div><p id="note"></p></div>
+  <footer><button id="act"></button></footer>
+</main>
+<p class="sr" role="status" id="live"></p>
+<script src="vendor/ola.min.js"></script>
+<script src="rounds-sample.js"></script>
+<script type="module">
+
+const T={
+ es:{t:'¿Vendías a tiempo?',ready:'¿Vendías a tiempo?',readyNote:'Una moneda sube de golpe y ponés $100. Pasó de verdad. Puede ser una estafa armada en Telegram o una suba común. ¿Cuándo vendés?',go:'Comprar',live:s=>`Compraste $100 hace ${s} s.`,sell:'Vender',selling:'Vendiendo…',
+  end:(y,p)=>y>=p*.9?'Saliste casi en lo más alto.':y>=100?'Ganaste, pero quedó plata arriba.':'Ellos compraron antes. Pagaste vos.',late:'No vendiste.',
+  pump:(c,d)=>`Era una estafa. Un grupo de Telegram anunció ${c} el ${d} y tu compra entró 5 segundos después.`,ordinary:(c,d)=>`No hay ningún anuncio registrado cerca de esta suba de ${c}, el ${d}.`,
+  skipped:'El detector no compró: ya había visto la trampa.',fooled:'El detector no compró: creyó ver una estafa.',held:'El detector no vio nada raro y tampoco vendió.',again:'Otra vez',you:'Vos',bot:'El detector',peak:'El pico',said:y=>`Vendiste a ${y}.`},
+ en:{t:'Would you sell in time?',ready:'Would you sell in time?',readyNote:'A coin shoots up and you put in $100. This really happened. It may be a scam run from Telegram, or an ordinary rise. When do you sell?',go:'Buy',live:s=>`You bought $100 worth ${s} s ago.`,sell:'Sell',selling:'Selling…',
+  end:(y,p)=>y>=p*.9?'You got out near the very top.':y>=100?'You made money, and left plenty up there.':'They bought first. You paid.',late:'You never sold.',
+  pump:(c,d)=>`It was a scam. A Telegram group named ${c} on ${d}, and your order went in 5 seconds later.`,ordinary:(c,d)=>`There is no recorded announcement near this rise of ${c}, on ${d}.`,
+  skipped:'The detector never bought: it had already seen the trap.',fooled:'The detector never bought: it thought this was a scam.',held:'The detector saw nothing odd and never sold.',again:'Again',you:'You',bot:'The detector',peak:'The peak',said:y=>`You sold at ${y}.`}
+};
+const q=new URLSearchParams(location.search),R=window.ROUNDS[q.get('r')]||window.ROUNDS.nebl,STEP=250,N=R.price.length,LAG=4,bot=R.detector.action==='sold'?R.detector.index+LAG:null,peakI=R.price.indexOf(Math.max(...R.price)),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const $=i=>document.getElementById(i),cv=$('heat'),g=cv.getContext('2d');
+let L=q.get('l')||'es',mode='ready',t0=0,at=0,sold=null,W,H,dpr;
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),C=Object.fromEntries(['ice','euphoria','greed','ash','ink'].map(k=>[k,rgb(css('--'+k))]));
+const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k),str=c=>`rgb(${c.map(Math.round)})`;
+const money=v=>'$'+Math.round(v).toLocaleString(L==='es'?'es-AR':'en-US');
+const smooth=Ola({w:50,top:1.6,lo:.82,r:0,g:0,b:0},calm?1:260); smooth.set({r:C.ice[0],g:C.ice[1],b:C.ice[2]});
+function size(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;fit()}
+let fs=100,wMax=150,ceil=0;const meas=document.createElement('span');meas.style.cssText='position:absolute;visibility:hidden;white-space:nowrap;font:800 100px Anybody;letter-spacing:-.035em;font-variant-numeric:tabular-nums';document.body.append(meas);
+const em=(s,w)=>{meas.textContent=s;meas.style.fontStretch=w+'%';return meas.offsetWidth/100};
+/* The height of the figure never changes. Only its width does, up to the edge of the screen. */
+function fit(){const room=W-2*Math.max(13,Math.min(38,W*.026));fs=Math.min(H*.36,room/em('$1.030',W<700?72:100));$('price').style.fontSize=fs+'px';let w=150;while(w>60&&em('$1.030',w)*fs>room)w-=2;wMax=w;roof()}
+const roof=()=>{const b=document.querySelector('.money').getBoundingClientRect();ceil=b.bottom+Math.min(38,H*.035)};
+function heat(p,peak){const up=Math.max(0,Math.min(1,Math.log(Math.max(p,1))/Math.log(9))),fall=peak>1.3?Math.max(0,Math.min(1,(1-p/peak-.35)/.35)):0;
+  const hot=up<.45?mix(C.ice,C.euphoria,Math.min(1,up/.3)):mix(C.euphoria,C.greed,Math.min(1,(up-.45)/.35));return mix(hot,C.ash,fall)}
+const sx=i=>mode==='end'?i/(N-1)*W:W*.72-(at-i)*Math.max(3.2,W/190);
+const base=()=>H-$('act').offsetHeight,sy=(v,top)=>{const lo=Math.log(smooth.lo),k=(Math.log(v)-lo)/(Math.log(top*1.12)-lo);return base()-k*(base()-ceil)};
+function draw(){
+  const i0=Math.floor(at),f=at-i0,p=R.price[i0]+(R.price[Math.min(N-1,i0+1)]-R.price[i0])*f,seen=Math.max(...R.price.slice(0,i0+1));
+  const end=mode==='end',shown=sold!=null&&!end?p:p;
+  smooth.set({top:Math.max(1.6,end?R.price[peakI]:seen),lo:Math.min(.82,.9*Math.min(...(end?R.price:R.price.slice(0,i0+1))))});
+  const hc=end?((sold!=null?R.price[sold]:R.price[N-1])<1?C.ash:C.euphoria):heat(p,seen);smooth.set({r:hc[0],g:hc[1],b:hc[2]});
+  const fill=str([smooth.r,smooth.g,smooth.b]),top=smooth.top;
+  g.setTransform(dpr,0,0,dpr,0,0);const sky=str(mix(C.ice,[smooth.r,smooth.g,smooth.b],.42));g.fillStyle=sky;g.fillRect(0,0,W,H);
+  const last=end?N-1:i0;g.beginPath();let first=Math.max(0,end?0:i0-Math.ceil(W/3));g.moveTo(-10,base());g.lineTo(-10,sy(R.price[first],top));
+  for(let i=first;i<=last;i++)g.lineTo(sx(i),sy(R.price[i],top));
+  const hx=end?W+10:sx(at),hy=sy(end?R.price[N-1]:p,top);g.lineTo(hx,hy);
+  /* Now is an edge: to the right of it nothing has happened yet, so nothing is painted. */
+  g.lineTo(hx,base());g.closePath();g.fillStyle=fill;g.fill();
+  if(!end){g.fillStyle=str(C.ink);g.beginPath();g.arc(hx,hy,Math.max(7,W*.007),0,7);g.fill();g.fillRect(hx-1.5,hy,3,base()-hy)}
+  if(mode==='live'||mode==='sold'){const v=p*100,k=Math.max(0,Math.min(1,Math.log(Math.max(p,.7)/.95)/Math.log(9)));smooth.set({w:52+(wMax-52)*Math.pow(k,.8)});
+    $('price').textContent=money(v)}
+  $('price').style.fontStretch=smooth.w.toFixed(1)+'%';
+}
+function marks(){const box=$('marks');box.innerHTML='';if(mode!=='end')return;const t=T[L],top=R.price[peakI];
+  const list=[{k:'peak',i:peakI,v:R.price[peakI]}];if(bot!=null)list.push({k:'bot',i:bot,v:R.price[bot]});if(sold!=null)list.push({k:'you',i:sold,v:R.price[sold]});
+  list.sort((a,b)=>a.i-b.i);const used=[];
+  for(const m of list){const x=sx(m.i),y=sy(m.v,top),d=document.createElement('div');d.className='mark on';d.innerHTML=`${t[m.k]}<b>${money(m.v*100)}</b>`;box.append(d);
+    let left=m.i<=peakI&&m.k!=='you'?x-d.offsetWidth-16:x+18;if(left+d.offsetWidth>W-12)left=x-d.offsetWidth-16;if(left<12)left=x+18;
+    let yy=Math.min(base()-d.offsetHeight-10,y-d.offsetHeight*.45);for(const u of used)if(Math.abs(u.y-yy)<d.offsetHeight&&left<u.r&&left+d.offsetWidth>u.l)yy=u.y+d.offsetHeight+8;
+    used.push({l:left,r:left+d.offsetWidth,y:yy});d.style.cssText=`left:${left}px;top:${yy}px`;
+    g.fillStyle=str(C.ink);g.beginPath();g.arc(x,y,m.k==='you'?11:8,0,7);g.fill();if(m.k==='you'){g.fillStyle=str(C.ice);g.beginPath();g.arc(x,y,5,0,7);g.fill()}}
+}
+function words(){const t=T[L];document.documentElement.lang=L;document.title=t.t;for(const b of document.querySelectorAll('[data-l]'))b.setAttribute('aria-pressed',b.dataset.l===L);
+  const s=Math.floor(at/4),day=new Date(R.boughtAt).toLocaleDateString(L==='es'?'es-AR':'en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'America/Argentina/Buenos_Aires'}),v=sold!=null?R.price[sold]*100:null,a=$('act');
+  $('status').textContent=mode==='ready'?t.ready:mode==='end'?(sold==null?t.late:t.end(v,R.price[peakI]*100)):t.live(s);
+  $('note').textContent=mode==='ready'?t.readyNote:mode==='end'?t[R.kind](R.coin,day)+(bot==null?' '+t[R.detector.action==='skipped'&&R.kind==='ordinary'?'fooled':R.detector.action]:''):mode==='sold'?t.said(money(v)):'';
+  a.textContent=mode==='ready'?t.go:mode==='live'?t.sell:mode==='sold'?t.selling:t.again;a.disabled=mode==='sold';document.body.classList.toggle('ready',mode==='ready');roof();
+}
+function finish(){mode='end';at=N-1;const v=(sold!=null?R.price[sold]:R.price[N-1])*100;$('price').textContent=money(v);smooth.set({w:52+(wMax-52)*Math.pow(Math.max(0,Math.min(1,Math.log(v/95)/Math.log(9))),.8)});words();$('live').textContent=$('status').textContent+' '+money(v)}
+let lastS=-99;
+function frame(now){
+  if(mode==='live'||mode==='sold'){at=Math.min(N-1,(now-t0)/STEP);const s=Math.floor(at/4);if(s!==lastS){lastS=s;words()}
+    if(mode==='sold'&&at>=sold+6||at>=N-1)finish()}
+  draw();if(mode==='end')marks();else if($('marks').firstChild)$('marks').innerHTML='';window.READY=1;
+  requestAnimationFrame(frame)}
+$('act').onclick=()=>{if(mode==='ready'||mode==='end'){mode='live';sold=null;at=0;t0=performance.now();smooth.set({w:52})}
+  else if(mode==='live'){sold=Math.min(N-1,Math.floor(at)+LAG);mode='sold'}words()};
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=b.dataset.l;words();if(mode==='end')$('price').textContent=money((sold!=null?R.price[sold]:R.price[N-1])*100)});
+addEventListener('resize',size);await document.fonts.load('800 100px Anybody');await document.fonts.ready;size();words();
+/* ?at=130 freezes a live moment and ?sold=120 opens the result, to review each state. */
+if(q.has('at')){at=+q.get('at');mode='live';words();t0=performance.now()-at*STEP;const hold=()=>{t0=performance.now()-(+q.get('at'))*STEP;requestAnimationFrame(hold)};hold()}
+if(q.has('sold')){sold=+q.get('sold');finish()}
+/* One breath on arrival shows what the number will do. */
+if(mode==='ready'&&!calm){setTimeout(()=>smooth.set({w:Math.min(104,wMax)},420),350);setTimeout(()=>mode==='ready'&&smooth.set({w:52},700),800)}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
