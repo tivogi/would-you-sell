@@ -1,6 +1,6 @@
 # Evaluation
 
-Written by `uv run --group model wys evaluate --open-test` at commit `1ee835a`. No number here is typed by hand: all of them live in [evaluation.json](evaluation.json).
+Written by `uv run --group model wys evaluate --open-test` at commit `4262e09`. No number here is typed by hand: all of them live in [evaluation.json](evaluation.json).
 
 ## Result
 
