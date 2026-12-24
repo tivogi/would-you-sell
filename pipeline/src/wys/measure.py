@@ -77,7 +77,8 @@ def in_use(
         "caught_of_announced": caught.height / announced.height,
         "moved": moved.height,
         "caught_of_moved": of_moved.height / moved.height,
-        "caught_in_5s": of_moved.filter(pl.col("elapsed") <= 5).height / moved.height,
+        # A second is known once it is over: the one that begins at 5 s is known at 6 s.
+        "caught_in_5s": of_moved.filter(pl.col("elapsed") + 1 <= 5).height / moved.height,
         "median_seconds": float(of_moved["elapsed"].median() or 0) + 1,
         "precision": caught.height / max(caught.height + wrong, 1),
         "ordinary_days": ordinary_days,

@@ -73,6 +73,7 @@ def test_a_pump_without_an_opening_counts_as_missed():
     assert result["caught_of_moved"] == pytest.approx(1 / 2)
     assert result["false_per_100_days"] == pytest.approx(50)
     assert result["median_seconds"] == 6  # a second is known once it is over
+    assert result["caught_in_5s"] == 0  # and the one that begins at 5 s, at 6 s
 
 
 def test_threshold_respects_the_budget():

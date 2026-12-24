@@ -1,4 +1,4 @@
-"""Puts the pictures of one screen side by side: python e2e/sheet.py desk 3"""
+"""Puts the pictures of one screen side by side: python e2e/sheet.py 1440x900-es 3"""
 
 import sys
 from pathlib import Path
@@ -7,8 +7,7 @@ from PIL import Image
 
 OUT = Path(__file__).parent / "out"
 name, wide = sys.argv[1], int(sys.argv[2])
-shots = [Image.open(OUT / f"{name}-{n}.png") for n in (1, 2, 3, 4, 6, 7, 10, 11, 12, 13)]
-shots.append(Image.open(OUT / f"{name}-14.png"))
+shots = [Image.open(p) for p in sorted(OUT.glob(f"{name}-*.png")) if "full" not in p.name]
 w, h = shots[0].size
 k = min(1, 1980 / wide / w)
 w, h = int(w * k), int(h * k)

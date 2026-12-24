@@ -1,4 +1,4 @@
-"""One whole month of a whole market, judged by the detector exactly as it was published.
+"""Whole months of a whole market, judged by the detector exactly as it was published.
 
 A balanced sample says how well pumps are told apart. It cannot say how many alarms a day somebody
 would get, nor how many of them would be true, because the rare thing is the pump. This can.
@@ -6,7 +6,6 @@ would get, nor how many of them would be true, because the rare thing is the pum
 
 import re
 import urllib.parse
-from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -16,14 +15,17 @@ import polars as pl
 
 from wys.corpus import CoinDay
 from wys.dataset import Studied, study, whole_flow
-from wys.learn import matrix, signal_names, so_far
 from wys.measure import first_alarms, wrong_alarms
 from wys.signals import SECOND, Flow
 from wys.trades import MissingDay, _get, fetch_trades, load_trades
 
 LISTING = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
 FOLDER = "data/spot/daily/aggTrades/"
-MONTH = date(2021, 3, 1)
+MONTHS = {  # chosen by how many pumps the lists have in them, never by the detector
+    "busiest": date(2021, 3, 1),
+    "ordinary": date(2021, 6, 1),
+    "quiet": date(2021, 7, 1),
+}
 EARLIER, LATER = 10 * 60_000, 5 * 60_000  # announcements that explain an alarm
 PEAK_WITHIN, SETTLED_AFTER = 300, 1800  # seconds
 NEAR = 2  # minutes from a round hour or half hour
@@ -128,55 +130,54 @@ def near_half_hour(ms: int) -> bool:
 def replay(
     rows: pl.DataFrame,
     studied: int,
-    predict: Callable[[np.ndarray], np.ndarray],
-    thresholds: dict[str, float],
+    entrants: dict[str, dict[str, tuple[np.ndarray, float]]],
     announced: list[tuple[str, int]],
     worked: list[tuple[str, int]],
     data: Path,
 ) -> dict:
-    """`announced` has every announcement known. `worked`, the pumps the lists call successful."""
-    scores = so_far(rows, predict(matrix(rows, signal_names(rows))))
-    calendar, coins = rows["day"].n_unique(), set(rows["symbol"])
-    here = [
-        (c, ms) for c, ms in worked if c in coins and _month(ms) == f"{rows['day'].min():%Y-%m}"
-    ]
-    out = {
-        "month": f"{rows['day'].min():%Y-%m}",
-        "coins": rows["symbol"].n_unique(),
-        "coin_days": studied,
-        "rises": rows["id"].n_unique(),
-        "among_all": among_all(rows, data),
-        "worked": len(here),
-        "in_use": {},
-    }
-    for name, threshold in thresholds.items():
+    """`announced` has every announcement known. `worked`, the pumps the lists call successful.
+
+    `entrants` gives scores and a threshold for each detector and budget.
+    """
+    coins, month = set(rows["symbol"]), f"{rows['day'].min():%Y-%m}"
+    here = [(c, ms) for c, ms in worked if c in coins and _month(ms) == month]
+    calendar = rows["day"].n_unique()
+
+    def one(scores: np.ndarray, threshold: float, look: bool) -> dict:
         alarms = wrong_alarms(first_alarms(rows, scores, threshold))
-        told = [_judge(a, announced, data) for a in alarms.iter_rows(named=True)]
-        days = np.array([a["at"][:10] for a in told])
+        with ThreadPoolExecutor(WORKERS) as pool:
+            judge = _Judge(announced, data if look else None)
+            told = list(pool.map(judge, alarms.iter_rows(named=True)))
         listed = np.array([a["listed"] for a in told], dtype=bool)
-        shaped = np.array([a["pump_shaped"] for a in told], dtype=bool)
-        out["in_use"][name] = {
+        found = [
+            any(explained(c, a["opened_ms"], [(c, ms)]) for a in alarms.filter(symbol=c).to_dicts())
+            for c, ms in here
+        ]
+        return {
             "threshold": threshold,
             "alarms": len(told),
             "per_day": len(told) / calendar,
             "listed": int(listed.sum()),
-            "precision": float(listed.mean()),
-            "precision_95": _share_interval(listed, days),
-            "pump_shaped": int(shaped.sum()),
-            "listed_or_shaped": int((listed | shaped).sum()),
-            "listed_or_shaped_share": float((listed | shaped).mean()),
+            "precision": float(listed.mean()) if told else 0.0,
+            "precision_95": _share_interval(listed, np.array([a["at"][:10] for a in told])),
             "unlisted_per_100_coin_days": 100 * int((~listed).sum()) / studied,
-            "near_half_hour": int(sum(a["near_half_hour"] for a in told)),
-            "worked_caught": sum(
-                any(
-                    explained(c, a["opened_ms"], [(c, ms)])
-                    for a in alarms.filter(symbol=c).to_dicts()
-                )
-                for c, ms in here
-            ),
+            "near_half_hour_unlisted": sum(a["near_half_hour"] and not a["listed"] for a in told),
+            "worked_caught": sum(found),
             "each": told,
         }
-    return out
+
+    return {
+        "month": month,
+        "coins": len(coins),
+        "coin_days": studied,
+        "rises": rows["id"].n_unique(),
+        "among_all": among_all(rows, data),
+        "worked": len(here),
+        "detectors": {
+            name: {budget: one(scores, at, name == "model") for budget, (scores, at) in use.items()}
+            for name, use in entrants.items()
+        },
+    }
 
 
 def explained(coin: str, opened_ms: int, announced: list[tuple[str, int]]) -> bool:
@@ -184,23 +185,30 @@ def explained(coin: str, opened_ms: int, announced: list[tuple[str, int]]) -> bo
     return any(c == coin and opened_ms - EARLIER <= ms <= opened_ms + LATER for c, ms in announced)
 
 
-def _judge(alarm: dict, announced: list[tuple[str, int]], data: Path) -> dict:
-    opened = alarm["opened_ms"]
-    listed = explained(alarm["symbol"], opened, announced)
-    flow, start_ms = _flow(alarm, data / "raw")
-    opening = int((opened - start_ms) // SECOND)
-    return {
-        "coin": alarm["symbol"],
-        "at": datetime.fromtimestamp(opened / 1000, UTC).strftime("%Y-%m-%d %H:%M:%S"),
-        "score": round(float(alarm["score"]), 3),
-        "listed": listed,
-        "pump_shaped": pump_shaped(flow.price, opening),
-        "near_half_hour": near_half_hour(opened),
-        "peak": round(
-            float(flow.high[opening : opening + PEAK_WITHIN].max() / flow.price[opening - 10] - 1),
-            3,
-        ),
-    }
+class _Judge:
+    """What can be said of one alarm. With `data`, also how the price went on."""
+
+    def __init__(self, announced: list[tuple[str, int]], data: Path | None) -> None:
+        self.announced, self.data = announced, data
+
+    def __call__(self, alarm: dict) -> dict:
+        opened = alarm["opened_ms"]
+        told = {
+            "coin": alarm["symbol"],
+            "at": datetime.fromtimestamp(opened / 1000, UTC).strftime("%Y-%m-%d %H:%M:%S"),
+            "listed": explained(alarm["symbol"], opened, self.announced),
+            "near_half_hour": near_half_hour(opened),
+        }
+        if self.data is None:
+            return told
+        flow, start_ms = _flow(alarm, self.data / "raw")
+        opening = int((opened - start_ms) // SECOND)
+        peak = flow.high[opening : opening + PEAK_WITHIN].max() / flow.price[opening - 10] - 1
+        return told | {
+            "score": round(float(alarm["score"]), 3),
+            "pump_shaped": pump_shaped(flow.price, opening),
+            "peak": round(float(peak), 3),
+        }
 
 
 def _flow(rise: dict, raw: Path) -> tuple[Flow, int]:
@@ -213,6 +221,8 @@ def _month(ms: int) -> str:
 
 
 def _share_interval(hits: np.ndarray, days: np.ndarray, rounds: int = 2000) -> tuple[float, float]:
+    if not hits.size:
+        return 0.0, 0.0
     rng = np.random.default_rng(0)
     names = np.unique(days)
     groups = [np.flatnonzero(days == d) for d in names]

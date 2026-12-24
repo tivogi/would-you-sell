@@ -1,13 +1,17 @@
 /** A picture of the result, drawn here. Nothing is uploaded. */
-import { COLOURS, css, heat, mix, width } from './heat.ts'
-import { STAKE } from './rounds.ts'
+import type { Outcome } from './game.ts'
+import { COLOURS, css, heat, mix, width, type Rgb } from './heat.ts'
+import { STAKE, later } from './rounds.ts'
+import { shape } from './stage.ts'
 import { WORDS, money, type Language } from './words.ts'
 
 const W = 1200
 const H = 630
-const EDGE = 64
+const EDGE = 60
+const TEXT = '"Schibsted Grotesk Variable", sans-serif'
 
-export interface Score { you: number; detector: number; put: number; language: Language }
+export interface Score { outcomes: Outcome[]; you: number; detector: number; never: number; language: Language }
+export type Sent = 'shared' | 'copied' | 'saved' | 'cancelled' | 'failed'
 
 /** Canvas only knows these widths by name. */
 const NAMES: [number, CanvasFontStretch][] = [
@@ -16,59 +20,103 @@ const NAMES: [number, CanvasFontStretch][] = [
 ]
 const named = (w: number) => NAMES.reduce((a, b) => (Math.abs(b[0] - w) < Math.abs(a[0] - w) ? b : a))[1]
 
-export function draw(canvas: HTMLCanvasElement, { you, detector, put, language }: Score) {
+/** The sentence and the amount above; below, the five coins as they went and where you left each. */
+export function draw(canvas: HTMLCanvasElement, { outcomes, you, detector, never, language }: Score) {
   const w = WORDS[language]
+  const say = (v: number) => money(v * STAKE, language)
   canvas.width = W
   canvas.height = H
   const pen = canvas.getContext('2d')!
-  const warm = heat(you / put, you / put)
-  pen.fillStyle = css(mix(COLOURS.ice, warm, 0.55))
+  const put = outcomes.length
+  const sky = mix(COLOURS.ice, heat(you / put, you / put), 0.5)
+  pen.fillStyle = css(sky)
   pen.fillRect(0, 0, W, H)
+
+  const base = H - 74
+  const tall = 190
+  const each = W / put
+  outcomes.forEach((o, i) => coin(pen, o, i * each, each, base, tall, sky, language))
   pen.fillStyle = css(COLOURS.ink)
-  pen.textBaseline = 'alphabetic'
-  const line = (text: string, y: number, size: number) => {
-    pen.font = `700 ${size}px "Schibsted Grotesk Variable", sans-serif`
-    pen.fillText(text, EDGE, y)
+  pen.fillRect(0, base, W, H - base)
+
+  const line = (text: string, x: number, y: number, size: number, weight = 700, colour: Rgb = COLOURS.ink) => {
+    pen.fillStyle = css(colour)
+    pen.font = `${weight} ${size}px ${TEXT}`
+    pen.fillText(text, x, y)
   }
-  const figure = (value: number, y: number, size: number) => {
-    pen.font = `800 ${size}px "Anybody Variable", sans-serif`
-    pen.fontStretch = named(width(value / put))
-    const text = money(value * STAKE, language)
-    const long = pen.measureText(text).width
-    const k = Math.min(1, (W - 2 * EDGE) / long)
-    pen.save()
-    pen.translate(EDGE, y)
-    pen.scale(k, 1)
-    pen.fillText(text, 0, 0)
-    pen.restore()
-    pen.fontStretch = 'normal'
-  }
-  line(w.title, 92, 40)
-  line(w.you, 170, 30)
-  figure(you, 344, 214)
-  line(w.detector, 418, 30)
-  figure(detector, 556, 168)
+  line(w.card.put, EDGE, 84, 34)
+  pen.font = '800 212px "Anybody Variable", sans-serif'
+  pen.fontStretch = named(width(you / put) + 26)
+  pen.fillText(say(you), EDGE - 6, 262)
+  pen.fontStretch = 'normal'
+  line(w.card.others(say(detector), say(never)), EDGE, 318, 30, 600)
+  line(w.title, EDGE, H - 25, 34, 700, COLOURS.ice)
+  shape(pen, 'you', W - EDGE - measure(pen, w.card.sold) - 26, H - 36, 9, '')
+  line(w.card.sold, W - EDGE - measure(pen, w.card.sold), H - 27, 26, 600, COLOURS.ice)
 }
 
-/** True when the result was copied and saved, because this browser has no share sheet. */
-export async function share(score: Score): Promise<boolean> {
-  await document.fonts.ready
-  const canvas = document.createElement('canvas')
-  draw(canvas, score)
-  const blob = await new Promise<Blob>((done) => canvas.toBlob((b) => done(b!), 'image/png'))
-  const w = WORDS[score.language]
-  const text = w.shareText(money(score.you * STAKE, score.language), money(score.detector * STAKE, score.language))
-  const file = new File([blob], 'would-you-sell.png', { type: 'image/png' })
-  const url = location.origin + location.pathname
-  if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], text: `${text} ${url}` }).catch(() => undefined)
-    return false
+function measure(pen: CanvasRenderingContext2D, text: string) {
+  pen.font = `600 26px ${TEXT}`
+  pen.fillStyle = css(COLOURS.ice)
+  return pen.measureText(text).width
+}
+
+function coin(pen: CanvasRenderingContext2D, o: Outcome, left: number, wide: number, base: number, tall: number, sky: Rgb, l: Language) {
+  const path = [...o.round.climb, ...o.round.price]
+  const top = Math.max(1.5, ...path)
+  const lead = o.round.climb.length
+  const x = (i: number) => left + (i / (path.length - 1)) * wide
+  const y = (v: number) => base - (v / top) * tall
+  pen.beginPath()
+  pen.moveTo(x(0), base)
+  path.forEach((v, i) => pen.lineTo(x(i), y(v)))
+  pen.lineTo(x(path.length - 1), base)
+  pen.closePath()
+  const best = Math.max(...o.round.price)
+  pen.fillStyle = css(mix(sky, heat(best, best), 0.85))
+  pen.fill()
+  pen.beginPath()
+  path.forEach((v, i) => (i ? pen.lineTo(x(i), y(v)) : pen.moveTo(x(i), y(v))))
+  pen.strokeStyle = css(COLOURS.ink)
+  pen.lineWidth = 3
+  pen.lineJoin = 'round'
+  pen.stroke()
+  pen.fillStyle = css(COLOURS.ink)
+  const at = o.sold === null ? path.length - 1 : lead + o.sold
+  shape(pen, 'you', Math.min(x(at), left + wide - 14), y(path[at]!), 11, '')
+  pen.font = `700 24px ${TEXT}`
+  const amount = money((o.sold === null ? later(o.round) : o.you) * STAKE, l)
+  pen.fillText(amount, left + (left ? 18 : EDGE), base - 18)
+}
+
+const REFUSED = new Set(['AbortError', 'NotAllowedError'])
+
+export async function share(score: Score): Promise<Sent> {
+  try {
+    await document.fonts.ready
+    const canvas = document.createElement('canvas')
+    draw(canvas, score)
+    const blob = await new Promise<Blob>((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('no picture'))), 'image/png'))
+    const w = WORDS[score.language]
+    const text = w.shareText(money(score.you * STAKE, score.language), money(score.detector * STAKE, score.language))
+    const file = new File([blob], 'would-you-sell.png', { type: 'image/png' })
+    const said = `${text} ${location.origin + location.pathname}`
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], text: said })
+        return 'shared'
+      } catch (error) {
+        if (error instanceof DOMException && REFUSED.has(error.name)) return 'cancelled'
+        // This browser promised to share and could not: the picture is saved instead.
+      }
+    }
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = file.name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+    return await navigator.clipboard.writeText(said).then(() => 'copied' as const, () => 'saved' as const)
+  } catch {
+    return 'failed'
   }
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = file.name
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
-  await navigator.clipboard?.writeText(`${text} ${url}`).catch(() => undefined)
-  return true
 }

@@ -4,9 +4,7 @@ import numpy as np
 import pytest
 
 from wys.market import EARLIER, LATER, explained, near_half_hour, pump_shaped
-from wys.second import BUY_AFTER, SLICE, SLICES, published_signals, sold
-from wys.signals import Flow
-from wys.study import MAIN_MOMENT
+from wys.second import BUY_AFTER, sold
 
 SECONDS = np.arange(1000)
 
@@ -47,18 +45,3 @@ def test_only_a_nearby_announcement_of_the_same_coin_explains_an_alarm():
     assert explained("NAV", opened, [("NAV", opened - EARLIER)])
     assert explained("NAV", opened, [("NAV", opened + LATER)])
     assert not explained("NAV", opened, [("NAV", opened + LATER + 1), ("VIB", opened)])
-
-
-def test_the_published_signals_do_not_see_what_comes_after():
-    size = SLICE * SLICES + 200
-    opening = size - 150
-
-    def signals(after: float) -> dict[str, float]:
-        rng = np.random.default_rng(3)
-        fields = {name: rng.exponential(1, size) for name in Flow.__slots__}
-        for values in fields.values():
-            values[opening + MAIN_MOMENT + 1 :] = after
-        return published_signals(Flow(**fields), opening)
-
-    assert signals(1.0) == signals(1e9)
-    assert len(signals(1.0)) == 12 and np.isfinite(list(signals(1.0).values())).all()

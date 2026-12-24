@@ -6,7 +6,7 @@ from wys.bars import make_bars
 from wys.trades import Trades
 
 STEP_MS = 250
-DELAYS = (0, 2, 5, 10, 20)  # seconds between the announcement and your order
+DELAYS = (0, 1, 2, 5, 10, 20)  # seconds between the start of the clock and your order
 HORIZONS = (60, 120, 300, 900)  # seconds between the announcement and the end
 QUIET_SECONDS = 30
 
@@ -20,9 +20,10 @@ def path_after(announced_ms: int, trades: Trades) -> np.ndarray | None:
 
 
 def onset(announced_ms: int, trades: Trades) -> tuple[int, np.ndarray] | None:
-    """When the price first moved 3%, in seconds from the announced minute, and what came next.
+    """The second in which the price first moved 3%, from the announced minute, and what came next.
 
-    The list says minutes. Some coins had already moved when the minute began.
+    The list says minutes. Some coins had already moved when the minute began. A second is only
+    known once it is over, so what comes next starts when the crossing second ends.
     """
     start = announced_ms - 600_000
     around = make_bars(trades, start, announced_ms + 300_000, 1000).price
@@ -32,7 +33,7 @@ def onset(announced_ms: int, trades: Trades) -> tuple[int, np.ndarray] | None:
     if not moved.size:
         return None
     second = int(moved[0]) - 120
-    path = path_after(announced_ms + second * 1000, trades)
+    path = path_after(announced_ms + (second + 1) * 1000, trades)
     return None if path is None else (second, path)
 
 

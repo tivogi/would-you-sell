@@ -1,6 +1,6 @@
 # 0006. The five seconds count from the rise, not from the announcement
 
-**Status:** accepted, 2026-12-23. It replaces the starting point of [0002](0002-buy-after-the-announcement.md)
+**Status:** accepted, 2026-12-23. It replaces the starting point of [0002](0002-buy-after-the-announcement.md). The clock of the table was corrected on 2026-12-24
 
 ## Context
 
@@ -21,3 +21,7 @@ Both kinds of round start at the same event: the moment a sharp rise opens a cas
 ## Consequences
 
 The game and the detector begin at the same moment, so comparing them is fair. More rounds end in a loss, as they did for real people.
+
+## Corrected afterwards
+
+The table of late buyers started its clock at the *beginning* of the second in which the price crossed 3%. Nobody can know that second before it ends, so its first row belonged to a buyer who saw the future. The clock now starts when that second is over. The row of five seconds hardly moved. The row of the first instant went from 35% losing to more than half.

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { COLOURS, NARROW, REST, WIDE, heat, width, type Rgb } from '../src/heat.ts'
 import { Glide } from '../src/glide.ts'
-import { PER_GAME, type Document } from '../src/rounds.ts'
+import { PER_GAME, detectorResult, later, type Document } from '../src/rounds.ts'
 import { WORDS, money, story } from '../src/words.ts'
 import { round } from './helpers.ts'
 
@@ -17,6 +17,11 @@ describe('heat', () => {
     expect(heat(1, 1)).toEqual(COLOURS.ice)
     expect(heat(0.8, 1)).toEqual(COLOURS.ash)
     expect(heat(1.2, 4)).toEqual(COLOURS.ash)
+  })
+  test('a rise of 15% can already be seen, and doubling the money is almost as hot as it gets', () => {
+    const far = (a: Rgb, b: Rgb) => Math.hypot(...a.map((v, i) => v - b[i]!))
+    expect(far(heat(1.15, 1.15), COLOURS.ice)).toBeGreaterThan(60)
+    expect(far(heat(2.2, 2.2), COLOURS.greed)).toBeLessThan(1)
   })
   test('ink can be read on every temperature', () => {
     for (let peak = 1; peak < 11; peak += 0.25)
@@ -61,14 +66,14 @@ describe('words', () => {
     expect(keys(WORDS.en)).toEqual(keys(WORDS.es))
   })
   test('a scam names who was already in, and an ordinary rise does not', () => {
-    expect(story(round(), 0.672, 'es')).toEqual([
-      'Era una estafa. El 1 de enero de 2020, un grupo de Telegram les dijo a sus miembros que compraran AAA. En la hora anterior alguien ya había comprado 12 veces lo habitual, y pagó 20% menos que vos.',
-      'A los quince minutos, tus $100 valían $61. Es lo común: de cada 100 que compran así de tarde, 67 pierden plata.',
+    expect(story(round(), 0.672, 'es', true)).toEqual([
+      'Era una estafa. El 1 de enero de 2020, un grupo de Telegram mandó a sus miembros a comprar AAA. En la hora anterior alguien ya había comprado 12 veces lo habitual, 20% más barato que vos.',
+      'Sin vender, a los quince minutos te quedaban $61. Es lo común: en 67 de cada 100 estafas, el que no vende pierde plata.',
     ])
-    expect(story(round({ later: 1.4 }), 0.672, 'en')[1]).toContain('That is not the usual end')
-    expect(story(round({ kind: 'ordinary', announcedAt: null, before: null }), 0.672, 'en')).toEqual([
+    expect(story(round({ rest: [1.4] }), 0.672, 'en', false)[1]).toContain('do not end like that')
+    expect(story(round({ kind: 'ordinary', announcedAt: null, before: null }), 0.672, 'en', false)).toEqual([
       'It was not a known scam. Nobody recorded an announcement of AAA around 1 January 2020.',
-      'After fifteen minutes, your $100 was worth $61.',
+      'After fifteen minutes it was worth $61.',
     ])
   })
   test('amounts are written as each language does', () => {
@@ -79,16 +84,19 @@ describe('words', () => {
 describe('the published rounds', () => {
   const doc = JSON.parse(readFileSync(new URL('../public/rounds.json', import.meta.url), 'utf8')) as Document
   test('fill whole games, and each one mixes scams and ordinary rises', () => {
-    expect(doc.version).toBe(2)
+    expect(doc.version).toBe(3)
     expect(doc.rounds.length % PER_GAME).toBe(0)
     for (let i = 0; i < doc.rounds.length; i += PER_GAME) {
       const kinds = doc.rounds.slice(i, i + PER_GAME).map((r) => r.kind)
       expect(new Set(kinds).size).toBe(2)
     }
   })
-  test('do not teach that scams pay', () => {
+  test('do not teach that scams pay, nor that waiting does', () => {
     const pumps = doc.rounds.filter((r) => r.kind === 'pump')
-    expect(pumps.filter((r) => r.later < 1).length / pumps.length).toBeGreaterThan(0.5)
-    expect(doc.rounds[0]!.price.at(-1)).toBeLessThan(1)
+    expect(pumps.filter((r) => later(r) < 1).length / pumps.length).toBeGreaterThan(0.5)
+    expect(later(doc.rounds[0]!)).toBeLessThan(1)
+    const all = (value: (r: Document['rounds'][number]) => number) => doc.rounds.reduce((sum, r) => sum + value(r), 0) / doc.rounds.length
+    expect(all(later)).toBeLessThan(1)
+    expect(all(later)).toBeLessThan(all((r) => detectorResult(r, doc.delaySteps)))
   })
 })

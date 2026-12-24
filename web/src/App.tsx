@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { Game } from './Game.tsx'
 import { loadRounds, type Document } from './rounds.ts'
-import { WORDS, type Language } from './words.ts'
+import { WORDS, letters, type Language } from './words.ts'
 
 const wanted = (): Language => {
   const asked = new URLSearchParams(location.search).get('l')
@@ -22,6 +22,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.lang = language
     document.title = w.title
+    // So that a reload, or a copied address, keeps the language.
+    const here = new URL(location.href)
+    if (here.searchParams.get('l') === language) return
+    here.searchParams.set('l', language)
+    history.replaceState(history.state, '', here)
   }, [language, w])
 
   if (typeof doc !== 'string') return <Game doc={doc} language={language} onLanguage={setLanguage} />
@@ -29,7 +34,9 @@ export function App() {
     <main className="waiting">
       <h1>{w.title}</h1>
       <p role="status">{w[doc]}</p>
-      {doc === 'failed' && <button className="act" onClick={load}>{w.retry}</button>}
+      {doc === 'failed' && (
+        <button className="act" onClick={load} style={{ '--letters': letters(w.retry) } as CSSProperties}>{w.retry}</button>
+      )}
     </main>
   )
 }

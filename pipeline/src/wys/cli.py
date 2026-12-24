@@ -125,10 +125,14 @@ def _path(event: Event) -> np.ndarray | str:
 def facts(evaluation: dict) -> dict:
     """The measured numbers that the game tells people, so that none is typed in the page."""
     late = evaluation["second"]["seconds"]
-    row = next(r for r in late["rows"] if (r["delay"], r["horizon"]) == (BUY_DELAY, LATER))
+    losing = {r["delay"]: r["losing"] for r in late["rows"] if r["horizon"] == LATER}
     use = evaluation["newest"]["in_use"]["quick"]
     return {
-        "late": {"pumps": late["pumps"], "losing": row["losing"]},
+        "late": {
+            "pumps": late["pumps"],
+            "losing": losing[BUY_DELAY],
+            "losingAtOnce": losing[0],
+        },
         "detector": {
             "caught": use["caught_of_moved"],
             "falsePer100Days": use["false_per_100_days"],
@@ -138,9 +142,10 @@ def facts(evaluation: dict) -> dict:
 
 def to_document(rounds: list[Round], opening: Round, measured: dict, config: dict) -> dict:
     document = {
-        "version": 2,
+        "version": 3,
         "stepMs": STEP_MS,
         "delaySteps": DELAY_STEPS,
+        "waitSteps": BUY_DELAY * 1000 // STEP_MS,
         "sources": {
             "events": DATASET_URL.format(ref=config["dataset_commit"]),
             "moreEvents": ARDIA_URL.format(ref=config["ardia"]["commit"]),
@@ -164,7 +169,7 @@ def _report(rounds: list[Round], out: Path) -> None:
         if r.skipped:
             did = "stayed out"
         elif r.alert_index is None:
-            did = f"saw nothing, x{r.detector_result:.2f}"
+            did = f"never sold, x{r.detector_result:.2f}"
         else:
             did = f"sold at {r.alert_index * STEP_MS / 1000:.0f}s, x{r.detector_result:.2f}"
         peak = int(r.price.argmax())
@@ -172,6 +177,14 @@ def _report(rounds: list[Round], out: Path) -> None:
         print(
             f"{r.id:<24}{kind:<10}{r.price[peak]:>6.2f}{peak * STEP_MS / 1000:>7.1f}s"
             f"{r.price[-1]:>7.2f}{r.later:>7.2f}  {did}"
+        )
+    for i in range(0, len(rounds) - 1, 5):
+        five = rounds[i : i + 5]
+        waited, detector = (
+            100 * sum(v) for v in ([r.later for r in five], [r.detector_result for r in five])
+        )
+        print(
+            f"game {i // 5 + 1}: never selling ${waited:.0f}, the detector ${detector:.0f}, of $500"
         )
     print(f"{len(rounds)} rounds, {out.stat().st_size // 1024} KB in {out}")
 

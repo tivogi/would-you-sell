@@ -1,7 +1,7 @@
 /** The file the pipeline hands over. Its full rules are in contracts/rounds.schema.json. */
 export type Detector =
   | { action: 'skipped' } // the alarm rang before you bought, so it kept its money
-  | { action: 'held' } // it saw nothing
+  | { action: 'held' } // it never sold
   | { action: 'sold'; index: number } // it decided at `index`
 
 export interface Round {
@@ -12,17 +12,23 @@ export interface Round {
   announcedAt: number | null
   detector: Detector
   before: { timesUsual: number; price: number } | null
-  later: number
+  /** Ten seconds before the rise began and the five until your purchase, per step. */
+  climb: number[]
+  /** The two minutes you play. It starts at 1, which is what you paid. */
   price: number[]
+  /** The thirteen minutes that follow, every ten seconds. */
+  rest: number[]
 }
 
 export interface Document {
-  version: 2
+  version: 3
   stepMs: number
   delaySteps: number
+  /** Steps between the start of the rise and the purchase. */
+  waitSteps: number
   sources: { events: string; moreEvents: string; trades: string }
   facts: {
-    late: { pumps: number; losing: number }
+    late: { pumps: number; losing: number; losingAtOnce: number }
     detector: { caught: number; falsePer100Days: number }
   }
   opening: Round
@@ -32,6 +38,9 @@ export interface Document {
 export const PER_GAME = 5
 export const STAKE = 100
 
+/** Fifteen minutes after buying: what whoever never sold ends up with, for each dollar. */
+export const later = (r: Round) => r.rest.at(-1)!
+
 /** The step at which the detector's sale goes through, or null if it did not sell. */
 export const detectorSale = (r: Round, delay: number) =>
   r.detector.action === 'sold' ? r.detector.index + delay : null
@@ -39,13 +48,14 @@ export const detectorSale = (r: Round, delay: number) =>
 /** What the detector has at the end of the round for each dollar. */
 export function detectorResult(r: Round, delay: number): number {
   if (r.detector.action === 'skipped') return 1
-  return r.price[detectorSale(r, delay) ?? r.price.length - 1]!
+  const sale = detectorSale(r, delay)
+  return sale === null ? later(r) : r.price[sale]!
 }
 
 export async function loadRounds(url: string): Promise<Document> {
   const answer = await fetch(url)
   if (!answer.ok) throw new Error(`rounds: ${answer.status}`)
   const body = (await answer.json()) as Document
-  if (body.version !== 2 || body.rounds.length < PER_GAME) throw new Error('rounds: unknown version')
+  if (body.version !== 3 || body.rounds.length < PER_GAME) throw new Error('rounds: unknown version')
   return body
 }

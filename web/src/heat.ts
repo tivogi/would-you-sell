@@ -14,14 +14,18 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v))
 export const mix = (a: Rgb, b: Rgb, k: number) => a.map((v, i) => v + (b[i]! - v) * clamp(k)) as Rgb
 export const css = (c: Rgb) => `rgb(${c.map(Math.round).join(' ')})`
 
-/** Four times your money is as hot, and as wide, as it gets. */
+/** Four times your money is as wide as it gets. */
 const euphoria = (price: number) => clamp(Math.log(Math.max(price, 1)) / Math.log(4))
+/** The colour hurries more than the letters, because most coins never double. */
+const PINK = 1.3
+const YELLOW = 2.2
 
 /** Colour of a price, knowing how far it has already got. Losing money cools it down to ash. */
 export function heat(price: number, peak: number): Rgb {
   const { ice, euphoria: pink, greed, ash } = COLOURS
-  const up = euphoria(price)
-  const hot = up < 0.4 ? mix(ice, pink, up / 0.4) : mix(pink, greed, (up - 0.4) / 0.5)
+  const hot = price < PINK
+    ? mix(ice, pink, Math.log(Math.max(price, 1)) / Math.log(PINK))
+    : mix(pink, greed, Math.log(price / PINK) / Math.log(YELLOW / PINK))
   const fallen = peak > 1.15 ? (1 - price / peak - 0.3) / 0.35 : 0
   return mix(hot, ash, Math.max(clamp(fallen), clamp((1 - price) / 0.12)))
 }

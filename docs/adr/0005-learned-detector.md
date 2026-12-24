@@ -39,3 +39,12 @@ Three things learned on the way:
 - **The kind of model matters little.** Boosted trees, randomised trees and a logistic regression end within 0.01 of ROC-AUC. The signals and the clean comparison do the work.
 - **No kind of signal is essential.** Removing price, value, trade count or order flow costs less than 0.01. They tell the same story in different ways.
 - **One flaw in the measurement was found afterwards and left as it is.** Each pump is judged only in the first minute after its first sharp rise. If the real climb starts later, it counts as missed. Fixing it now, after seeing the test, would raise the score, so it is written down in [ERRORS.md](../ERRORS.md) instead.
+
+## Corrections, 2026-12-24
+
+Two outside reviewers repeated these numbers. What they found is written here instead of changing what is above.
+
+- **The headline moved after opening the test.** Point 5 named ROC-AUC, and it came out at 0.967. One signal alone gets 0.959 on the same cases, so the number says little. The first page now leads with pumps caught and false alarms, the measure of points 7 and 8. That is a change made after seeing the result, and the report says so.
+- **The simple rival was not the best one.** The first report compared the model with one number chosen by hand. Now every signal is tried alone on development dates. The best one catches 73% at 1.9 false alarms, and the intervals overlap. What the model still wins clearly is time: a median of 3 seconds against 11.
+- **The published signals were compared unfairly**, at one moment and without their clock. With the same tools and the clock on both sides, they are as good as these.
+- **Whole months were one month, the one with most pumps.** Two more, an ordinary one and a quiet one, bring the alarms on a list from 16% down to 9% overall.

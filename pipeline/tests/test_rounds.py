@@ -6,10 +6,12 @@ import pytest
 
 from wys.cli import load_schema, to_document
 from wys.rounds import (
+    BEFORE,
     BUY_DELAY,
     DELAY_STEPS,
     HOUR,
     LATER,
+    REST_STEP,
     STEPS,
     NotPlayable,
     build_round,
@@ -40,6 +42,13 @@ def test_you_pay_the_price_five_seconds_after_the_start():
     assert r.price.size == STEPS and r.price[0] == 1.0
 
 
+def test_you_see_what_happened_while_your_order_was_on_its_way():
+    r = build_round("AAA", MOMENT, market(1))
+    assert r.climb.size == (BEFORE + BUY_DELAY) * 4
+    assert r.climb[0] == pytest.approx(np.exp(-4 * 0.05), 0.01)  # it had been climbing for 4 s
+    assert r.climb[-1] < 1
+
+
 def test_renaming_the_coin_changes_nothing_but_the_name():
     trades = market(20)
     a = build_round("AAA", MOMENT, trades, alarm_ms=MOMENT + 9000)
@@ -64,7 +73,7 @@ def test_detector_stays_out_when_the_alarm_came_before_you_bought(seconds):
 def test_detector_holds_when_it_has_no_time_to_sell(alarm):
     r = build_round("AAA", MOMENT, market(None), alarm_ms=alarm)
     assert not r.skipped and r.alert_index is None
-    assert r.detector_result == r.price[-1]
+    assert r.detector_result == r.later  # the same rule as for the player
 
 
 def test_a_coin_nobody_had_traded_is_rejected():
@@ -80,6 +89,7 @@ def test_the_ending_is_the_price_fifteen_minutes_later():
     r = build_round("AAA", MOMENT, trades)
     bought, end = np.searchsorted(trades.ms, [r.bought_ms, r.bought_ms + LATER * 1000])
     assert r.later == pytest.approx(trades.price[end] / trades.price[bought], 0.01)
+    assert r.rest.size == (LATER - STEPS // 4) // REST_STEP
 
 
 def test_who_bought_before_is_measured_against_a_usual_hour():
@@ -104,7 +114,7 @@ def test_rises_near_a_round_hour_may_be_unlisted_pumps(clock, scheduled):
 
 
 MEASURED = {
-    "late": {"pumps": 300, "losing": 0.6},
+    "late": {"pumps": 300, "losing": 0.6, "losingAtOnce": 0.5},
     "detector": {"caught": 0.8, "falsePer100Days": 5.0},
 }
 SOURCES = {"dataset_commit": "abc", "ardia": {"commit": "def"}}

@@ -2,11 +2,12 @@
 
 import json
 import subprocess
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 
-from wys import market, report, second
+from wys import market, report, rivals, second
 from wys.charts import small_multiples
 from wys.corpus import TEST_FROM, CoinDay
 from wys.dataset import whole_flow
@@ -16,7 +17,6 @@ from wys.published import FEATURES_URL, compare
 from wys.signals import SECOND
 from wys.study import (
     CHOSEN,
-    RULE,
     announced,
     coin_days,
     collect,
@@ -25,7 +25,6 @@ from wys.study import (
     newest,
     placebo,
     split,
-    summary,
     tables,
 )
 from wys.trades import load_event_list, load_pinned, load_trades
@@ -72,16 +71,21 @@ def run(config: dict, root: Path, open_test: bool) -> int:
 
 
 def _second(config, dev, rows, studied, scores, data: Path) -> dict:
-    """The questions written in docs/EVALUATION-ADDENDUM.md."""
+    """The questions written in docs/EVALUATION-ADDENDUM.md and docs/EVALUATION-ADDENDUM-2.md."""
     worked, failures, known = announced(config, data)
     worked = [(d.symbol, d.pump_ms) for d in worked]
     first, last = studied["day"].min(), studied["day"].max()
     failures = [d for d in failures if first <= d.day <= last]
     collect(failures, data)
-    predict = frozen(dev)
-    days = market.month_of_everything(market.MONTH, data)
-    cache = data / f"market-{market.MONTH:%Y-%m}.parquet"
-    everything, count = market.rises(days, cache, data)
+    predict, best = frozen(dev), rivals.best_alone(dev)
+
+    def month(when: date) -> dict:
+        days = market.month_of_everything(when, data)
+        cache = data / f"market-{when:%Y-%m}.parquet"
+        everything, count = market.rises(days, cache, data)
+        playing = rivals.entrants(everything, predict, dev.thresholds, best)
+        return market.replay(everything, count, playing, known, worked, data)
+
     text = load_event_list(
         DATASET_URL.format(ref=config["dataset_commit"]),
         config["dataset_sha256"],
@@ -89,19 +93,11 @@ def _second(config, dev, rows, studied, scores, data: Path) -> dict:
     )
     return {
         "intervals": {
-            name: in_use_interval(rows, studied, scores[label], t)
-            for name, label, t in (
-                *((b, CHOSEN, t) for b, t in dev.thresholds.items()),
-                ("rule", RULE, 1.0),
-            )
+            b: in_use_interval(rows, studied, scores[CHOSEN], t) for b, t in dev.thresholds.items()
         },
-        "one_number": {
-            **summary(rows, second.one_number(rows)),
-            "in_use": second.one_number_in_use(dev, rows, studied),
-        },
-        "published_signals": second.published_score(dev, rows, data),
+        "rivals": rivals.everybody(dev, rows, studied, scores, best, data),
         "failed": second.failed(failures, predict, dev.thresholds, data),
-        "market": market.replay(everything, count, predict, dev.thresholds, known, worked, data),
+        "months": {name: month(when) for name, when in market.MONTHS.items()},
         "exits": second.exits(rows, scores[CHOSEN], dev.thresholds, data),
         "seconds": second.seconds_that_cost(parse_events(text), data),
     }

@@ -4,13 +4,17 @@
   "description": "The only file the pipeline hands to the web app.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "stepMs", "delaySteps", "sources", "facts", "opening", "rounds"],
+  "required": ["version", "stepMs", "delaySteps", "waitSteps", "sources", "facts", "opening", "rounds"],
   "properties": {
-    "version": { "const": 2 },
+    "version": { "const": 3 },
     "stepMs": { "const": 250 },
     "delaySteps": {
       "description": "Steps between deciding to sell and the sale. The same for the player and the detector.",
       "const": 4
+    },
+    "waitSteps": {
+      "description": "Steps between the start of the rise and the purchase.",
+      "const": 20
     },
     "sources": {
       "type": "object",
@@ -29,12 +33,13 @@
       "required": ["late", "detector"],
       "properties": {
         "late": {
-          "description": "Of these pumps, the share that lost money fifteen minutes after buying five seconds late.",
+          "description": "Of these pumps, the share that lost money fifteen minutes after buying five seconds late, and after buying in the first instant in which the rise could be seen.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["pumps", "losing"],
+          "required": ["pumps", "losing", "losingAtOnce"],
           "properties": {
             "pumps": { "type": "integer", "minimum": 1 },
+            "losingAtOnce": { "type": "number", "minimum": 0, "maximum": 1 },
             "losing": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
@@ -65,7 +70,7 @@
     "round": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "coin", "boughtAt", "announcedAt", "detector", "before", "later", "price"],
+      "required": ["id", "kind", "coin", "boughtAt", "announcedAt", "detector", "before", "climb", "price", "rest"],
       "properties": {
         "id": { "type": "string", "pattern": "^[A-Z0-9]+-[0-9]{8}-[0-9]{6}$" },
         "kind": {
@@ -82,7 +87,7 @@
           "type": ["integer", "null"]
         },
         "detector": {
-          "description": "skipped: it raised the alarm before you bought. sold: it decided at `index`. held: it saw nothing.",
+          "description": "skipped: it raised the alarm before you bought. sold: it decided at `index`. held: it never sold.",
           "oneOf": [
             {
               "type": "object",
@@ -116,10 +121,19 @@
             }
           ]
         },
-        "later": {
-          "description": "Price fifteen minutes after you bought, divided by what you paid.",
-          "type": "number",
-          "exclusiveMinimum": 0
+        "climb": {
+          "description": "Ten seconds before the rise began and the five until your purchase, per step, divided by the price you paid.",
+          "type": "array",
+          "minItems": 60,
+          "maxItems": 60,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
+        },
+        "rest": {
+          "description": "What came after the two minutes, every ten seconds, until fifteen minutes after you bought. Whoever has not sold gets the last one.",
+          "type": "array",
+          "minItems": 78,
+          "maxItems": 78,
+          "items": { "type": "number", "exclusiveMinimum": 0 }
         },
         "price": {
           "description": "Volume-weighted price per step, divided by the price you paid.",

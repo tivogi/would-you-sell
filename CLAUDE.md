@@ -33,7 +33,7 @@ node e2e/film.ts                     # the README film and the link picture
 5. No number goes in the README unless a command in this repo prints it.
 6. Data stays out of git. `web/public/rounds.json` is the exception: it is small and derived.
 7. The word "scam" is only used for rounds with a recorded announcement.
-8. The dates from October 2020 on are open. Do not tune anything with them: a new idea needs new dates.
+8. The dates from October 2020 on are open. Do not tune anything with them: a new idea needs new dates, and its question committed first, as in `docs/EVALUATION-ADDENDUM-2.md`.
 9. One motion engine: `web/src/glide.ts`. New movement must show data or answer an action.
 10. The rounds come from `wys choose`. Never add one by hand.
 11. The game rules live in `web/src/game.ts`, pure and without a clock. The screen only draws them.

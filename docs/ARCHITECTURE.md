@@ -17,14 +17,17 @@ flowchart LR
   signals --> dataset
   dataset --> learn[learn.py<br/>walk-forward training]
   learn --> frozen[Frozen model<br/>and two thresholds]
-  frozen --> second[second.py<br/>baselines, failures, exits]
-  frozen --> market[market.py<br/>a whole month, every coin]
+  frozen --> second[second.py<br/>failures and advice]
+  frozen --> market[market.py<br/>three whole months, every coin]
+  signals --> rivals[rivals.py<br/>what the model has to beat]
+  rivals --> market
+  rivals --> report
   second --> report[(EVALUATION.md)]
   market --> report
   dataset --> choose[choose.py<br/>picks the rounds by rule]
   learn --> choose
   choose --> chosen[(chosen.json)]
-  chosen --> rounds[rounds.py<br/>two playable minutes]
+  chosen --> rounds[rounds.py<br/>two minutes to play, and what followed]
   trades --> rounds
   report --> rounds
   rounds --> schema{{rounds.schema.json}}
@@ -47,15 +50,16 @@ Python runs once, on a developer machine. The site is static: one HTML page, one
 | `learn.py` | Models and walk-forward scores | Touch the newest dates |
 | `study.py`, `evaluate.py` | Fit the frozen model and run every measurement in order | Contain metrics |
 | `measure.py` | Metrics and intervals, resampling whole days | Choose anything |
-| `second.py` | One-number baseline, published kind of signals, failed announcements, the alarm as advice to sell | Change the model or its thresholds |
-| `market.py` | A month of every pair against bitcoin, with the same model | Decide which month: that was [written before](EVALUATION-ADDENDUM.md) |
+| `rivals.py` | Every signal alone and the published signals, with thresholds for the same two budgets | Choose a rival on the newest dates |
+| `second.py` | Failed announcements, and the alarm as advice to sell | Change the model or its thresholds |
+| `market.py` | Three months of every pair against bitcoin, with the model and its rivals | Decide which months: that was written before, [here](EVALUATION-ADDENDUM.md) and [here](EVALUATION-ADDENDUM-2.md) |
 | `published.py` | Reruns the published method on its own data | Touch our cases |
-| `report.py`, `charts.py` | The report and its figures, from `evaluation.json` alone | Measure |
+| `report.py`, `prose.py`, `charts.py` | The report, its words and its figures, from `evaluation.json` alone | Measure |
 | `detector.py` | The fixed rule, kept as a baseline | Know which coin it is |
 | `late.py` | What $1 becomes for buyers 0 to 20 seconds late | Use the detector |
 | `alarms.py` | When the detector rings in each round | Use a model that saw that week or later |
 | `choose.py` | Picks the rounds by rule | Accept a coin by name |
-| `rounds.py` | Purchase, delays and both results of a round | Read or write files |
+| `rounds.py` | The climb, the two minutes, what followed, and both results of a round | Read or write files |
 | `cli.py` | Wires the parts | Contain rules |
 
 In the browser:
@@ -64,27 +68,29 @@ In the browser:
 |---|---|---|
 | `rounds.ts` | Loads and checks the file | Trust it blindly |
 | `game.ts` | The whole game as a pure function of state and time | Know React, the clock or the screen |
-| `useGame.ts` | Gives the clock to the game | Contain rules |
+| `useGame.ts` | Gives the clock to the game, and keeps the coins already played if the page is reloaded | Contain rules |
 | `heat.ts`, `glide.ts` | Money to colour and width, and the spring that moves them | Draw |
 | `stage.ts` | Draws the price on a canvas | Know the texts |
 | `words.ts` | Every text, in both languages, with one type | Contain logic |
+| `share.ts` | Draws the card with your five results, in the browser | Send it anywhere |
 
 ## Data
 
 - **Events.** `SystemsLab-Sapienza/pump-and-dump-dataset` (MIT), pinned by commit and SHA-256. It has 318 distinct Binance announcements after merging duplicates within ten minutes.
 - **More events.** 160 successful pumps from Ardia and Bluteau (2024), CC BY 4.0, that are not on the first list. Their failed announcements are used to keep ordinary days clean.
 - **Trades.** Daily `aggTrades` files from `data.binance.vision`, each verified against the hash Binance publishes.
-- **A whole month.** Every pair against bitcoin in March 2021, to see how many alarms are true when nothing is chosen.
-- **Rounds.** Picked by a rule, not by hand. Pumps come from the quarter that moved most, spread from the worst to the best result for a late buyer. Ordinary rounds are the strongest rises without an announcement. A rise that starts within five minutes of a round hour or half hour is left out, because that is how groups work. See [ADR 0007](adr/0007-rounds-by-rule.md).
+- **Three whole months.** Every pair against bitcoin in March, June and July 2021, to see how many alarms are true when nothing is chosen. They are the month with most pumps, an ordinary one and the quietest.
+- **Rounds.** Picked by a rule, not by hand. Pumps come from the quarter that moved most, spread from the worst to the best result for somebody who never sells. Ordinary rounds are the strongest rises at the moment of buying. One that starts within five minutes of a round hour or half hour is left out, because that is how groups work. See [ADR 0007](adr/0007-rounds-by-rule.md).
 
 The contract is `contracts/rounds.schema.json`. Prices are relative to what you paid, so every round starts at 1.
 
 ## Rules of the round
 
-1. Your order goes in five seconds after the rise starts. That is a quick person. The start is the moment a case opens, the same for a pump and for an ordinary rise, so the timing gives nothing away. See [ADR 0006](adr/0006-count-from-the-rise.md).
+1. Your order goes in five seconds after the rise starts. That is a quick person. The start is the moment a case opens, the same for a pump and for an ordinary rise, so the timing gives nothing away. You see those five seconds go by. See [ADR 0006](adr/0006-count-from-the-rise.md).
 2. A sale happens one second after the decision, at the average price of that moment. The same delay applies to the detector.
-3. If the detector rang before you bought, it stays out and keeps its money.
-4. The coin and the kind of round stay hidden until the end.
+3. You have two minutes. Whoever has not sold by then is paid the price at fifteen minutes, and so is the detector. See [ADR 0008](adr/0008-the-whole-quarter-of-an-hour.md).
+4. If the detector rang before you bought, it stays out and keeps its money.
+5. The coin and the kind of round stay hidden until the end.
 
 ## The detector
 
@@ -120,11 +126,12 @@ No accounts, cookies, analytics or user input beyond clicks. No secrets are need
 - **Split.** Training always ends more than a week before scoring starts, and never reaches the test.
 - **Documents.** The report must match the measured JSON, and the README must quote it.
 - **Renaming.** The same trades under another coin name give the same round.
+- **Rivals.** The best signal is found when one is planted, and the published signals pass the same check against the future as ours.
 - **Contract.** Valid rounds pass and three kinds of broken rounds fail.
 - **Downloads.** An altered file is rejected.
 - **Choice of rounds.** The same cases give the same rounds, in the same order, whatever order they arrive in.
-- **Game.** Selling pays the price one second later, two quick taps do not buy and sell, a sleeping tab resumes where it was.
-- **Browser.** A whole game adds up to the published prices, the keyboard is enough, nothing overflows on seven screens in either language, and a missing file ends in a way out.
+- **Game.** Selling pays the price one second later, two quick taps do not buy and sell, a key held down does not play alone, a sleeping tab resumes where it was.
+- **Browser.** A whole game adds up to the published prices, the keyboard is enough, a reload keeps the coins already played, nothing overflows on nine screens or with letters twice as large in either language, and a missing file ends in a way out.
 
 ## Known limits
 

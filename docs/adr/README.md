@@ -8,4 +8,5 @@
 | [0004](0004-static-site.md) | Precompute the rounds and serve a static site | Accepted |
 | [0005](0005-learned-detector.md) | How the learned detector is judged, written before opening the test | Accepted, it replaced the rule |
 | [0006](0006-count-from-the-rise.md) | The five seconds count from the rise, not from the announcement | Accepted |
-| [0007](0007-rounds-by-rule.md) | The rounds are picked by a rule | Accepted |
+| [0007](0007-rounds-by-rule.md) | The rounds are picked by a rule | Accepted, the rule was corrected |
+| [0008](0008-the-whole-quarter-of-an-hour.md) | Whoever does not sell is paid at fifteen minutes | Accepted |

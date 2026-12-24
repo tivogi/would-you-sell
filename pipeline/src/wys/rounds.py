@@ -13,7 +13,9 @@ STEP_MS = 250
 STEPS = 480  # two minutes
 DELAY_STEPS = 4  # one second between deciding and selling
 BUY_DELAY = 5  # seconds between the start of the rise and your purchase: a quick person
-LATER = 900  # seconds after the purchase, to say how it ended
+BEFORE = 10  # seconds before the start of the rise, to show where the price came from
+LATER = 900  # seconds after the purchase. Whoever has not sold gets the price of that moment
+REST_STEP = 10  # seconds between two prices of the rest: the thirteen minutes after the two played
 HOUR = 3600
 
 
@@ -36,8 +38,9 @@ class Round:
     announced_ms: int | None  # None for an ordinary rise
     skipped: bool  # the detector raised the alarm before you bought, so it stayed out
     alert_index: int | None
+    climb: np.ndarray  # ten calm seconds, and the five between the start and your purchase
     price: np.ndarray
-    later: float
+    rest: np.ndarray  # from the end of the two minutes to fifteen minutes after buying
     before: Before | None
 
     @property
@@ -50,12 +53,17 @@ class Round:
         return f"{self.coin}-{stamp}"
 
     @property
+    def later(self) -> float:
+        """What whoever never sold has for each $1."""
+        return float(self.rest[-1])
+
+    @property
     def detector_result(self) -> float:
         """What the detector has at the end for each $1."""
         if self.skipped:
             return 1.0
         if self.alert_index is None:
-            return float(self.price[-1])
+            return self.later
         return float(self.price[self.alert_index + DELAY_STEPS])
 
     def as_json(self) -> dict:
@@ -77,8 +85,9 @@ class Round:
             "announcedAt": self.announced_ms,
             "detector": detector,
             "before": before,
-            "later": round(self.later, 4),
-            "price": [float(f"{p:.5g}") for p in self.price],
+            **{
+                k: [float(f"{p:.5g}") for p in getattr(self, k)] for k in ("climb", "price", "rest")
+            },
         }
 
 
@@ -92,9 +101,15 @@ def build_round(
 ) -> Round:
     """`opened_ms` is when the rise began. `alarm_ms`, when the detector knew, or None if never."""
     bought = opened_ms + BUY_DELAY * SECOND
-    price = make_bars(trades, bought, bought + (LATER + 1) * SECOND, STEP_MS).price
-    if np.isnan(price[0]):
-        raise NotPlayable(f"{coin}: nobody had traded yet when you bought")
+    shown = opened_ms - BEFORE * SECOND
+    around = make_bars(trades, shown, bought + (LATER + 1) * SECOND, STEP_MS).price
+    if np.isnan(around[0]):
+        raise NotPlayable(f"{coin}: nobody had traded yet when it began to rise")
+    waited = (bought - shown) // STEP_MS
+    around = around / around[waited]
+    paid = float(make_bars(trades, bought, bought + STEP_MS, STEP_MS).price[0])
+    price = around[waited:]
+    every = REST_STEP * SECOND // STEP_MS
 
     after_buying = None if alarm_ms is None else alarm_ms - bought
     skipped = after_buying is not None and after_buying <= 0
@@ -107,9 +122,10 @@ def build_round(
         announced_ms,
         skipped,
         index,
-        price[:STEPS] / price[0],
-        float(price[LATER * SECOND // STEP_MS] / price[0]),
-        None if announced_ms is None else hour_before(trades, opened_ms, float(price[0])),
+        around[:waited],
+        price[:STEPS],
+        price[STEPS + every : LATER * SECOND // STEP_MS + 1 : every],
+        None if announced_ms is None else hour_before(trades, opened_ms, paid),
     )
 
 
