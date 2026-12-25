@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { COLOURS, NARROW, REST, WIDE, heat, width, type Rgb } from '../src/heat.ts'
 import { Glide } from '../src/glide.ts'
-import { PER_GAME, detectorResult, later, type Document } from '../src/rounds.ts'
-import { WORDS, money, story } from '../src/words.ts'
+import { PER_GAME, detectorResult, later, type Document, type Round } from '../src/rounds.ts'
+import { WORDS, facts, money, verdict } from '../src/words.ts'
 import { round } from './helpers.ts'
 
 const light = (c: Rgb) => {
@@ -61,20 +61,41 @@ describe('movement', () => {
 })
 
 describe('words', () => {
+  const plain = round({ kind: 'ordinary', announcedAt: null, before: null, detector: { action: 'held' } })
   test('both languages say the same things', () => {
     const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v).map((x) => `${k}.${x}`) : [k]))
     expect(keys(WORDS.en)).toEqual(keys(WORDS.es))
   })
   test('a scam names who was already in, and an ordinary rise does not', () => {
-    expect(story(round(), 0.672, 'es', true)).toEqual([
-      'Era una estafa. El 1 de enero de 2020, un grupo de Telegram mandó a sus miembros a comprar AAA. En la hora anterior alguien ya había comprado 12 veces lo habitual, 20% más barato que vos.',
-      'Sin vender, a los quince minutos te quedaban $61. Es lo común: en 67 de cada 100 estafas, el que no vende pierde plata.',
+    expect(facts(round(), 0.672, 'es')).toEqual([
+      'AAA, 1 de enero de 2020: un grupo de Telegram mandó a comprarla.',
+      'En la hora anterior alguien ya compraba, 20% más barato que vos.',
+      'En 67 de cada 100 estafas, llegar tarde y esperar pierde plata.',
     ])
-    expect(story(round({ rest: [1.4] }), 0.672, 'en', false)[1]).toContain('do not end like that')
-    expect(story(round({ kind: 'ordinary', announcedAt: null, before: null }), 0.672, 'en', false)).toEqual([
-      'It was not a known scam. Nobody recorded an announcement of AAA around 1 January 2020.',
-      'After fifteen minutes it was worth $61.',
+    expect(facts(round({ before: null }), 0.672, 'en')).toHaveLength(2)
+    expect(facts(plain, 0.672, 'en')).toEqual([
+      'AAA, 1 January 2020: nobody recorded an announcement.',
+      'Rising fast is not enough. It did not look staged to the detector.',
     ])
+  })
+  test('the verdict says what it was, who won and why, and owns the mistakes of the detector', () => {
+    const say = (r: Round, you: number, detector: number) => verdict({ round: r, pressed: 1, sold: 5, you, detector }, 'es')
+    const skipped = { action: 'skipped', index: -16 } as const
+    expect(say(round({ detector: skipped }), 0.8, 1)).toBe('Era una estafa. Te ganó el detector: avisó y no entró.')
+    expect(say({ ...plain, detector: skipped }, 1.2, 1)).toBe('Esta subió sola: fue una falsa alarma. Le ganaste al detector, que no quiso entrar.')
+    expect(say(plain, 0.9, 0.9)).toBe('Esta subió sola. Empataste con el detector, que no avisó.')
+    expect(say(round({ detector: { action: 'held' } }), 0.9, 0.5)).toContain('no la vio')
+  })
+  test('what is read while something moves is short, and has no jargon', () => {
+    for (const w of [WORDS.es, WORDS.en]) {
+      const { long, short } = w.marks
+      const moving = [...w.beats, w.task, w.rival, ...Object.values(w.does), ...[long, short].flatMap((m) => Object.values(m).map((f) => f('$100'))),
+        ...Object.values(w.was), ...Object.values(w.winner).flatMap((o) => Object.values(o))]
+      for (const text of moving) {
+        expect(text.split(' ').length, text).toBeLessThanOrEqual(13)
+        expect(text).not.toMatch(/pump|roc|vwap|volum|token|trad(e|ing)/i)
+      }
+    }
   })
   test('amounts are written as each language does', () => {
     expect([money(1008.4, 'es'), money(1008.4, 'en')]).toEqual(['$1.008', '$1,008'])
@@ -84,7 +105,7 @@ describe('words', () => {
 describe('the published rounds', () => {
   const doc = JSON.parse(readFileSync(new URL('../public/rounds.json', import.meta.url), 'utf8')) as Document
   test('fill whole games, and each one mixes scams and ordinary rises', () => {
-    expect(doc.version).toBe(3)
+    expect(doc.version).toBe(4)
     expect(doc.rounds.length % PER_GAME).toBe(0)
     for (let i = 0; i < doc.rounds.length; i += PER_GAME) {
       const kinds = doc.rounds.slice(i, i + PER_GAME).map((r) => r.kind)

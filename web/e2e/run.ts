@@ -1,16 +1,16 @@
 /**
  * The built page in a real browser, with the clock in our hands: a whole game, the honest second,
- * the detector, a reload, the languages, and the promise that nothing is sent anywhere.
+ * the detector, a reload, the languages, the accessibility rules of axe, and the promise that
+ * nothing is sent anywhere.
  * `npm run e2e`, after `npm run build`.
  */
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
-import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright-core'
-import { preview } from 'vite'
+import axe from 'axe-core'
+import type { Browser, BrowserContextOptions, Page } from 'playwright-core'
 import { detectorResult, later, type Document } from '../src/rounds.ts'
+import { HOME, freeze, serve } from './serve.ts'
 
-const PORT = 5191
-const HOME = `http://localhost:${PORT}/`
 const doc = JSON.parse(readFileSync(new URL('../public/rounds.json', import.meta.url), 'utf8')) as Document
 const WAIT = doc.waitSteps * doc.stepMs // between pressing Buy and owning the coin
 const say = (v: number) => '$' + Math.round(v * 100).toLocaleString('en-US')
@@ -20,9 +20,7 @@ interface Visit { page: Page; asked: string[]; errors: string[] }
 async function visit(browser: Browser, query = '?l=en', options: BrowserContextOptions = {}): Promise<Visit> {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, ...options })
   const page = await context.newPage()
-  // Paused from the beginning: a slow computer must not let a second go by between two checks.
-  await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') })
-  await page.clock.pauseAt(new Date('2026-01-01T12:00:01Z'))
+  await freeze(page)
   const asked: string[] = []
   const errors: string[] = []
   context.on('request', (r) => { if (!/^(blob|data):/.test(r.url()) && !r.url().startsWith(HOME)) asked.push(r.url()) })
@@ -61,13 +59,14 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     let detector = 0
     for (let turn = 0; turn < 5; turn++) {
       const r = doc.rounds[turn]!
-      const [mine, theirs, peak] = await play(page, 6 + turn)
+      const [mine, theirs, never] = await play(page, 6 + turn)
       const near = r.price.slice(4 * (6 + turn), 4 * (6 + turn) + 9).map(say)
       assert.ok(near.includes(mine!), `${r.id}: ${mine} is not one of ${near}`)
       assert.equal(theirs, say(detectorResult(r, doc.delaySteps)))
-      assert.equal(peak, say(Math.max(...r.price)))
-      const text = await page.locator('.story').innerText()
-      assert.ok(text.includes(r.coin) && text.includes(r.kind === 'pump' ? 'It was a scam' : 'not a known scam'), text)
+      assert.equal(never, say(later(r)))
+      const text = `${await page.locator('h1').innerText()} ${await page.locator('.story').innerText()}`
+      const told = r.kind === 'pump' ? ['It was a scam', 'a Telegram group told'] : ['rose on its own', 'nobody recorded']
+      assert.ok([r.coin, ...told].every((t) => text.includes(t)), text)
       you += r.price.find((p, i) => i >= 4 * (6 + turn) && say(p) === mine)!
       detector += detectorResult(r, doc.delaySteps)
     }
@@ -92,9 +91,10 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     assert.equal(await phase(page), 'live')
     for (let i = 0; i < 13; i++) await page.clock.runFor(10_000)
     assert.equal(await phase(page), 'result')
-    assert.match(await page.locator('h1').innerText(), /never sold/)
-    const [mine] = await amounts(page, '.three')
+    const [mine, , peak] = await amounts(page, '.three')
+    assert.match(await page.locator('.three').innerText(), /never sold/)
     assert.equal(mine, say(later(doc.rounds[0]!)))
+    assert.equal(peak, say(Math.max(...doc.rounds[0]!.price)))
     assert.deepEqual(errors, [])
     return `${mine} after fifteen minutes`
   },
@@ -125,7 +125,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     await page.clock.runFor(300)
     assert.equal(await page.title(), '¿Venderías a tiempo?')
     assert.equal(await phase(page), 'result')
-    assert.match(await page.locator('header').innerText(), /Moneda 1 de 5/)
+    assert.match(await page.locator('header').innerText(), /Caso real 1 de 5/)
     assert.deepEqual(errors, [])
     return 'back at the last result, in Spanish'
   },
@@ -146,18 +146,104 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     return 'ok'
   },
 
-  async 'the detector shows when it sells'(browser) {
-    const turn = doc.rounds.slice(0, 5).findIndex((r) => r.detector.action === 'sold')
-    if (turn < 0) return 'it never sells in this game'
+  async 'the detector can be followed: it warns while your order travels, and sells after you bought'(browser) {
     const { page } = await visit(browser)
-    for (let t = 0; t < turn; t++) await play(page, 3)
+    const rival = async () => (await page.locator('.rival').innerText()).replace(/\s+/g, ' ')
+    const first = doc.rounds[0]!.detector
+    assert.ok(first.action === 'skipped')
+    const warned = WAIT + first.index * doc.stepMs
+    await act(page).click()
+    await page.clock.runFor(warned - 400)
+    assert.match(await rival(), /\$100 It is watching/)
+    await page.clock.runFor(800)
+    assert.match(await rival(), /\$100 It warned: looks staged. Not buying/)
+    // A game in which it sells: the first ones are marked as played.
+    const turn = doc.rounds.findIndex((r) => r.detector.action === 'sold')
+    const game = Math.floor(turn / 5)
+    const played = doc.rounds.slice(game * 5, turn).map((r) => ({ id: r.id, pressed: null, sold: null }))
+    await page.evaluate((s) => sessionStorage.setItem('would-you-sell', s), JSON.stringify({ game, over: false, played }))
+    await page.reload()
+    await page.waitForSelector('.game')
+    await page.clock.runFor(1000)
     await act(page).click()
     const { detector, price } = doc.rounds[turn]!
     assert.ok(detector.action === 'sold')
-    await page.clock.runFor(WAIT + (detector.index + doc.delaySteps) * doc.stepMs + 1500)
-    const note = await page.locator('.note').innerText()
-    assert.ok(note.includes(say(price[detector.index + doc.delaySteps]!)), note)
-    return note
+    await page.clock.runFor(WAIT + detector.index * doc.stepMs - 500)
+    assert.match(await rival(), /It bought with you/)
+    await page.clock.runFor(doc.delaySteps * doc.stepMs + 1500)
+    const said = await rival()
+    assert.ok(said.includes(say(price[detector.index + doc.delaySteps]!)) && said.includes('Sold'), said)
+    return said
+  },
+
+  async 'the opening ends by itself, a touch ends it before, and without motion it is over'(browser) {
+    const one = await visit(browser)
+    const lead = (page: Page) => page.locator('.lead').count()
+    await one.page.clock.runFor(2000)
+    assert.equal(await lead(one.page), 0)
+    for (let i = 0; i < 8; i++) await one.page.clock.runFor(1000)
+    assert.equal(await lead(one.page), 1)
+    const two = await visit(browser)
+    await two.page.clock.runFor(1000)
+    await two.page.locator('h1').click()
+    await two.page.clock.runFor(100)
+    assert.equal(await lead(two.page), 1)
+    const calm = await visit(browser, '?l=es', { reducedMotion: 'reduce' })
+    await calm.page.clock.runFor(100)
+    assert.equal(await lead(calm.page), 1)
+    await play(calm.page, 5)
+    assert.deepEqual([one.errors, two.errors, calm.errors], [[], [], []])
+    return 'ok'
+  },
+
+  async 'axe finds nothing wrong in any state, in both languages'(browser) {
+    const wrong: string[] = []
+    let states = 0
+    await Promise.all(['es', 'en'].flatMap((l) => [[1280, 800], [390, 844]].map(async ([width, height]) => {
+      const { page } = await visit(browser, `?l=${l}`, { viewport: { width: width!, height: height! } })
+      const look = async (name: string) => {
+        // The policy of the page forbids foreign scripts, so it is evaluated instead of added.
+        await page.evaluate(`{ const module = undefined; ${axe.source} }`)
+        await page.evaluate(() => {
+          const w = window as unknown as { axe: typeof import('axe-core'); found?: string[] }
+          delete w.found
+          void w.axe.run().then((r) => (w.found = r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)))
+        })
+        // It waits for timers of the page, and those only move with our clock.
+        let found: string[] | undefined
+        for (let i = 0; !found && i < 100; i++) {
+          await page.clock.runFor(10)
+          found = await page.evaluate(() => (window as unknown as { found?: string[] }).found)
+        }
+        assert.ok(found, `axe never answered on ${name}`)
+        states++
+        wrong.push(...found.map((f) => `${width} ${l} ${name}: ${f}`))
+      }
+      await page.clock.runFor(1000)
+      await look('opening')
+      for (let i = 0; i < 9; i++) await page.clock.runFor(1000)
+      await look('start')
+      await page.locator('.lead .link').click()
+      await look('how it works')
+      await page.locator('dialog .second').click()
+      await act(page).click()
+      await page.clock.runFor(2000)
+      await look('buying')
+      await page.clock.runFor(WAIT + 2000)
+      await look('live')
+      await act(page).click()
+      await page.clock.runFor(2500)
+      await look('after')
+      await act(page).click()
+      await page.clock.runFor(1000)
+      await look('result')
+      for (let turn = 1; turn < 5; turn++) await play(page, 3)
+      await act(page).click()
+      await page.clock.runFor(1000)
+      await look('total')
+    })))
+    assert.deepEqual(wrong, [])
+    return `${states} states`
   },
 
   async 'without the file, the page says so and tries again'(browser) {
@@ -200,8 +286,10 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
         }, letters !== 100)
         for (const [what, is] of Object.entries(found)) if (is) wrong.push(`${width}x${height} at ${letters}% ${l} ${name}: ${what}`)
       }
-      await page.clock.runFor(900)
-      await look('start, at its widest')
+      await page.clock.runFor(5500)
+      await look('opening, at its widest')
+      for (let i = 0; i < 5; i++) await page.clock.runFor(1000)
+      await look('start')
       await act(page).click()
       await page.clock.runFor(3000)
       await look('buying')
@@ -229,8 +317,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
   },
 }
 
-const server = await preview({ root: new URL('..', import.meta.url).pathname.replace(/^\/(\w:)/, '$1'), preview: { port: PORT, strictPort: true } })
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--disable-gpu'] })
+const { browser, close } = await serve()
 const failed = (await Promise.all(Object.entries(checks).map(async ([name, check]) => {
   try {
     console.log(`ok   ${name}: ${await check(browser)}`)
@@ -240,6 +327,5 @@ const failed = (await Promise.all(Object.entries(checks).map(async ([name, check
     return true
   }
 }))).filter(Boolean).length
-await browser.close()
-await server.close()
+await close()
 process.exit(failed ? 1 : 0)

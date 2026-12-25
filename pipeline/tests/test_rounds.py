@@ -66,7 +66,8 @@ def test_detector_sells_one_second_after_it_decides():
 @pytest.mark.parametrize("seconds", [-20, 2, 5])
 def test_detector_stays_out_when_the_alarm_came_before_you_bought(seconds):
     r = build_round("AAA", MOMENT, market(-10), alarm_ms=MOMENT + seconds * 1000)
-    assert r.skipped and r.alert_index is None and r.detector_result == 1.0
+    assert r.skipped and r.detector_result == 1.0
+    assert r.as_json()["detector"] == {"action": "skipped", "index": (seconds - BUY_DELAY) * 4}
 
 
 @pytest.mark.parametrize("alarm", [None, MOMENT + 124_500])
@@ -115,7 +116,7 @@ def test_rises_near_a_round_hour_may_be_unlisted_pumps(clock, scheduled):
 
 MEASURED = {
     "late": {"pumps": 300, "losing": 0.6, "losingAtOnce": 0.5},
-    "detector": {"caught": 0.8, "falsePer100Days": 5.0},
+    "detector": {"caught": 0.8, "falsePer100Days": 5.0, "wait": 1.0},
 }
 SOURCES = {"dataset_commit": "abc", "ardia": {"commit": "def"}}
 
@@ -127,7 +128,8 @@ def test_contract_accepts_real_rounds_and_rejects_broken_ones():
     assert [r["detector"]["action"] for r in document["rounds"][:2]] == ["sold", "held"]
     assert [r["kind"] for r in document["rounds"][:2]] == ["pump", "ordinary"]
 
-    for path, value in (("price", [1.0]), ("announcedAt", None), ("detector", {"action": "sold"})):
+    after = {"action": "skipped", "index": 3}  # an alarm that came later cannot keep it out
+    for path, value in (("price", [1.0]), ("announcedAt", None), ("detector", after)):
         broken = copy.deepcopy(document)
         broken["rounds"][0][path] = value
         with pytest.raises(jsonschema.ValidationError):

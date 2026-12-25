@@ -1,99 +1,104 @@
 import { useState } from 'react'
-import { best, neverSelling, total, verdict, type Outcome, type State } from './game.ts'
+import { neverSelling, rival, total, type Outcome, type State } from './game.ts'
 import { STAKE, detectorSale, later, type Document, type Round } from './rounds.ts'
 import { share, type Sent } from './share.ts'
 import { Headline, Money } from './Stretch.tsx'
-import { clock, day, money, story, type Language, type Words } from './words.ts'
+import { clock, facts, money, summary, verdict, type Language, type Words } from './words.ts'
 import type { Mark } from './stage.ts'
 
 interface Shared { doc: Document; language: Language; w: Words }
+type Playing = Shared & { state: State; round: Round; price: () => number }
 
-export function Start({ doc, language, w, price, onAbout }: Shared & { price: () => number; onAbout: () => void }) {
-  const { boughtAt, price: path } = doc.opening
-  const top = Math.max(...path)
-  const past = w.opening(
-    day(boughtAt, language), money(top * STAKE, language),
-    Math.round((path.indexOf(top) * doc.stepMs) / 1000), money(later(doc.opening) * STAKE, language),
-  )
+/** The three beats are drawn on the chart. The list says them aloud, and to whoever reads with very large letters. What there is to do comes after them. */
+export function Start({ w, price, told, onTold, onAbout }: Shared & {
+  price: () => number; told: boolean; onTold: () => void; onAbout: () => void
+}) {
   return (
     <>
       <h1 aria-label={w.title}>
         <Headline price={price}><span>{w.titleLines[0]}</span><span>{w.titleLines[1]}</span></Headline>
       </h1>
-      <div className="lead">
-        <p>{w.lead}</p>
-        <p>{w.rival}</p>
-        <p className="past"><span>{past} </span><button className="link" onClick={onAbout}>{w.about}</button></p>
+      <ol className="unseen beats">{w.beats.map((b) => <li key={b}>{b}</li>)}</ol>
+      <div className={told ? 'lead' : 'unseen'} onFocus={onTold}>
+        <p>{w.task}</p>
+        <p><Sign mark="detector" /> {w.rival}</p>
+        <p className="past">{w.real} <button className="link" onClick={onAbout}>{w.about}</button></p>
       </div>
     </>
   )
 }
 
+/** The other player, always in the same place: what it has and what it is doing. */
+function Rival({ doc, language, w, state, round }: Playing) {
+  const { does, has } = rival(round, state.at, doc.delaySteps)
+  return (
+    <p className="rival" data-does={does}>
+      <span><Sign mark="detector" /> {w.detector} <b>{money(has * STAKE, language)}</b></span> {w.does[does]}
+    </p>
+  )
+}
+
 /** The five seconds that anybody needs to react. The price does not wait for them. */
-export function Buying({ doc, language, w, state, round, price }: Shared & { state: State; round: Round; price: () => number }) {
+export function Buying(props: Playing) {
+  const { doc, language, w, state, price } = props
   const left = Math.max(1, Math.ceil((-state.at * doc.stepMs) / 1000))
   return (
     <>
       <h1 className="line">{w.rising} <span>{w.arrives(left)}</span></h1>
       <div className="stake"><Money price={price} language={language} /></div>
-      <p className="note">{w.cost(Math.round((round.climb.length * doc.stepMs) / 1000), money(round.climb[0]! * STAKE, language))}</p>
+      <Rival {...props} />
     </>
   )
 }
 
-export function Live({ doc, language, w, state, round, price }: Shared & { state: State; round: Round; price: () => number }) {
-  const seconds = (step: number) => Math.floor((step * doc.stepMs) / 1000)
+export function Live(props: Playing) {
+  const { doc, language, w, state, round, price } = props
   const left = Math.ceil(((round.price.length - 1 - state.at) * doc.stepMs) / 1000)
-  const sale = detectorSale(round, doc.delaySteps)
-  const say = (step: number) => money(round.price[step]! * STAKE, language)
-  const beside =
-    round.detector.action === 'skipped' ? w.beside.stayed
-    : sale !== null && state.at >= sale ? w.beside.sold(say(sale), seconds(sale))
-    : w.beside.in
   return (
     <>
-      <h1 className="line">{w.bought(seconds(state.at))} <span>{w.left(clock(left))}</span></h1>
+      <h1 className="line">
+        {state.phase === 'selling'
+          ? w.pressed(money(round.price[state.pressed!]! * STAKE, language))
+          : <>{w.goal} <span>{w.left(clock(left))}</span></>}
+      </h1>
       <div className="stake"><Money price={price} language={language} /></div>
-      <p className="note">{state.phase === 'selling' ? w.pressed(say(state.pressed!)) : beside}</p>
+      <Rival {...props} />
     </>
   )
 }
 
-export function After({ language, w, state, round, price }: Shared & { state: State; round: Round; price: () => number }) {
+export function After(props: Playing) {
+  const { language, w, state, round, price } = props
   const pressed = round.price[state.pressed!]! * STAKE
   const got = round.price[state.sold!]!
   return (
     <>
-      <h1 className="line" role="status">{w.second(money(pressed, language), money(got * STAKE, language))}</h1>
+      <h1 className="line">{w.second(money(pressed, language), money(got * STAKE, language))}</h1>
       <dl className="pair">
         <div><dt>{w.kept}</dt><dd><Money price={got} language={language} /></dd></div>
         <div className="ghost" aria-hidden="true"><dt>{w.waited}</dt><dd><Money price={price} language={language} /></dd></div>
       </dl>
+      <Rival {...props} />
     </>
   )
 }
 
 export function Result({ doc, language, w, outcome }: Shared & { outcome: Outcome }) {
-  const { round, you, detector, pressed, sold } = outcome
+  const { round, you, detector, sold } = outcome
   const top = Math.max(...round.price)
-  const possible = best(round, doc.delaySteps)
   const at = (step: number) => Math.round((step * doc.stepMs) / 1000)
-  const sale = detectorSale(round, doc.delaySteps)
-  const did = round.detector.action === 'sold' ? w.did.sold(at(sale!)) : w.did[round.detector.action]
-  const say = (v: number) => money(v * STAKE, language)
-  const gap = say(Math.abs(Math.round(you * STAKE) / STAKE - 1))
+  const did = round.detector.action === 'sold' ? w.did.sold(at(detectorSale(round, doc.delaySteps)!)) : w.did[round.detector.action]
   return (
     <>
-      <h1 className="line" role="status">{w.verdict[verdict(outcome, possible)](gap, say(you), say(possible - 1))}</h1>
+      <h1 className="line">{verdict(outcome, language)}</h1>
       <dl className="three">
-        <Amount mark="you" name={w.you} price={you} language={language}
-          note={sold === null ? w.sellers.never : `${w.sellers.pressed} ${say(round.price[pressed!]!)}`} />
+        <Amount mark="you" name={w.you} price={you} language={language} note={sold === null ? w.did.never : w.did.you(at(sold))} />
         <Amount mark="detector" name={w.detector} price={detector} language={language} note={did} />
-        <Amount mark="peak" name={w.peak} price={top} language={language} note={w.peakAt(at(round.price.indexOf(top)))} />
+        {sold === null
+          ? <Amount mark="peak" name={w.peak} price={top} language={language} note={w.did.top(at(round.price.indexOf(top)))} />
+          : <Amount name={w.never} price={later(round)} language={language} note={w.did.waited} />}
       </dl>
-      <div className="story">
-        {story(round, doc.facts.late.losing, language, sold !== null).map((p) => <p key={p}>{p}</p>)}
-      </div>
+      <ul className="story">{facts(round, doc.facts.late.losing, language).map((f) => <li key={f}>{f}</li>)}</ul>
     </>
   )
 }
@@ -126,15 +131,15 @@ export function Total({ doc, language, w, outcomes, onAbout }: Shared & { outcom
   const never = neverSelling(outcomes)
   const put = outcomes.length
   const stake = put * STAKE
-  const close = Math.round(you * STAKE) === Math.round(detector * STAKE)
   const say = (v: number) => money(v * STAKE, language)
   const stayed = outcomes.filter((o) => o.round.detector.action === 'skipped').length
   const held = outcomes.filter((o) => o.sold === null).length
-  const { losing, losingAtOnce, pumps } = doc.facts.late
+  const { losing, pumps } = doc.facts.late
+  const { caught, wait } = doc.facts.detector
   const hundred = (share: number) => Math.round(share * 100)
   return (
     <>
-      <h1 className="line" role="status">{w.sum(say(put), say(you))} {close ? w.even : you > detector ? w.beat : w.beaten}</h1>
+      <h1 className="line">{summary(outcomes, language)}</h1>
       <dl className="three">
         <Amount name={w.you} price={you / put} stake={stake} language={language} note={w.stayed.you(held, put)} />
         <Amount name={w.detector} price={detector / put} stake={stake} language={language} note={w.stayed.detector(stayed, put)} />
@@ -143,14 +148,13 @@ export function Total({ doc, language, w, outcomes, onAbout }: Shared & { outcom
       <div className="ending">
         <section className="lesson">
           <h2>{w.lessonTitle}</h2>
-          <p>{w.measured(hundred(losing), hundred(losingAtOnce), pumps)}</p>
-          {w.lesson.map((p) => <p key={p}>{p}</p>)}
+          {[...w.lesson, w.measured(hundred(losing), pumps), w.why(hundred(caught), wait), w.limits].map((p) => <p key={p}>{p}</p>)}
           <button className="link" onClick={onAbout}>{w.about}</button>
         </section>
         <section className="coins">
           <h2>{w.coins}</h2>
           <table>
-            <thead><tr><th scope="col">{w.column.coin}</th><th scope="col">{w.you}</th><th scope="col">{w.detector}</th><th scope="col">{w.peak}</th><th scope="col">{w.column.later}</th></tr></thead>
+            <thead><tr><th scope="col">{w.column.coin}</th><th scope="col">{w.you}</th><th scope="col">{w.detector}</th><th scope="col">{w.column.top}</th><th scope="col">{w.column.later}</th></tr></thead>
             <tbody>
               {outcomes.map((o) => (
                 <tr key={o.round.id}>

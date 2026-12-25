@@ -1,8 +1,9 @@
 /** The file the pipeline hands over. Its full rules are in contracts/rounds.schema.json. */
 export type Detector =
-  | { action: 'skipped' } // the alarm rang before you bought, so it kept its money
-  | { action: 'held' } // it never sold
-  | { action: 'sold'; index: number } // it decided at `index`
+  | { action: 'skipped'; index: number } // the alarm rang before you bought, so it kept its money
+  | { action: 'held' } // no alarm in time, so it never sold
+  | { action: 'sold'; index: number } // the alarm rang with the coin in its hands
+// `index` is the step of the alarm, counted from your purchase: zero or less when it rang before.
 
 export interface Round {
   id: string
@@ -21,7 +22,7 @@ export interface Round {
 }
 
 export interface Document {
-  version: 3
+  version: 4
   stepMs: number
   delaySteps: number
   /** Steps between the start of the rise and the purchase. */
@@ -29,7 +30,8 @@ export interface Document {
   sources: { events: string; moreEvents: string; trades: string }
   facts: {
     late: { pumps: number; losing: number; losingAtOnce: number }
-    detector: { caught: number; falsePer100Days: number }
+    /** `wait`: seconds until the alarm, in half of the ones it caught. */
+    detector: { caught: number; falsePer100Days: number; wait: number }
   }
   opening: Round
   rounds: Round[]
@@ -56,6 +58,6 @@ export async function loadRounds(url: string): Promise<Document> {
   const answer = await fetch(url)
   if (!answer.ok) throw new Error(`rounds: ${answer.status}`)
   const body = (await answer.json()) as Document
-  if (body.version !== 3 || body.rounds.length < PER_GAME) throw new Error('rounds: unknown version')
+  if (body.version !== 4 || body.rounds.length < PER_GAME) throw new Error('rounds: unknown version')
   return body
 }

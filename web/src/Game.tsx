@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { About } from './About.tsx'
-import { FASTER, priceAt, type Event, type Phase, type State } from './game.ts'
+import { beats, moments, openingAt, replayAt } from './captions.ts'
+import { priceAt, type Event, type Phase, type State } from './game.ts'
 import { After, Buying, Live, Result, Start, Total } from './screens.tsx'
 import { PER_GAME, STAKE, detectorSale, type Document } from './rounds.ts'
 import { Stage, type Scene } from './stage.ts'
 import { still, useFrames } from './Stretch.tsx'
 import { useGame } from './useGame.ts'
-import { WORDS, letters, money, type Language } from './words.ts'
+import { WORDS, letters, money, summary, verdict, type Language } from './words.ts'
 
 const PLAYING = new Set<Phase>(['buying', 'live', 'selling', 'after'])
 
@@ -27,10 +28,17 @@ export function Game({ doc, language, onLanguage }: {
   const stage = useRef<Stage>(null)
   const room = useRef({ top: 0, bottom: 0 })
 
-  // Behind the title, the opening pump goes by once, as fast as the end of a round.
-  const first = -doc.opening.climb.length
-  const last = doc.opening.price.length - 1
-  const opening = () => (still.matches ? last : Math.min(last, first + (time() * FASTER) / doc.stepMs))
+  // Behind the title, a scam goes by once and says what it is.
+  // Any touch takes it to its end, and only then come the words that say what there is to do.
+  const [told, setTold] = useState(still.matches)
+  const opening = () => openingAt(doc, w, told ? Infinity : time())
+  const over = phase === 'result'
+  const first = view.turn === 0 && view.game === 0
+  const captions = useMemo(() => {
+    if (phase === 'start') return beats(doc, w)
+    const all = moments(r, doc, w, language, view.sold, over)
+    return first || over ? all : all.map((c) => ({ ...c, long: c.short })) // the first coin is explained as it goes
+  }, [doc, w, language, r, phase, view.sold, over, first])
 
   const measure = () => {
     room.current = {
@@ -55,19 +63,30 @@ export function Game({ doc, language, onLanguage }: {
   }, [phase])
 
   useFrames(() => {
+    if (phase === 'start' && !told && opening() >= doc.opening.price.length - 1) setTold(true)
     if (phase !== 'total') stage.current?.draw({ ...scene(now()), ...room.current })
   })
 
   function scene(s: State): Omit<Scene, 'top' | 'bottom'> {
-    const written = { money: (p: number) => money(p * STAKE, language), two: w.chart.two, fifteen: w.chart.fifteen }
-    if (s.phase === 'start') return { round: doc.opening, at: opening(), span: 'two', yours: null, marks: [], words: written }
-    const marks: Scene['marks'] = []
+    const shared: Pick<Scene, 'captions' | 'words'> = {
+      captions, words: { paid: s.phase === 'start' ? null : [w.paid, money(STAKE, language)], two: w.two },
+    }
+    if (s.phase === 'start') {
+      const at = opening()
+      const done = at >= doc.opening.price.length - 1
+      return { ...shared, round: doc.opening, at, view: done ? 'two' : 'live', rests: 'two', over: false, yours: null, marks: [] }
+    }
+    const marks: Scene['marks'] = [{ kind: 'you', at: 0 }]
+    if (r.detector.action === 'skipped') marks.push({ kind: 'detector', at: Math.max(-r.climb.length, r.detector.index) })
     const sale = detectorSale(r, doc.delaySteps)
     if (sale !== null) marks.push({ kind: 'detector', at: sale })
-    if (s.phase === 'result') marks.push({ kind: 'peak', at: r.price.indexOf(Math.max(...r.price)) })
+    if (over) marks.push({ kind: 'peak', at: r.price.indexOf(Math.max(...r.price)) })
     if (s.pressed !== null) marks.push({ kind: 'pressed', at: s.pressed })
     if (s.sold !== null) marks.push({ kind: 'you', at: s.sold })
-    return { round: r, at: s.at, span: s.phase === 'result' ? 'all' : 'live', yours: s.sold, marks, words: written }
+    if (!over) return { ...shared, round: r, at: s.at, view: 'live', rests: 'live', over, yours: s.sold, marks }
+    // The round again, slowly, from the calm before it to fifteen minutes later.
+    const at = replayAt(r, captions, still.matches ? Infinity : time() - s.since)
+    return { ...shared, round: r, at, view: at < r.price.length - 1 ? 'live' : 'all', rests: 'all', over, yours: s.sold, marks }
   }
 
   const button: Record<Phase, [string, Event['type'] | null]> = {
@@ -84,11 +103,11 @@ export function Game({ doc, language, onLanguage }: {
   const shared = { doc, language, w }
 
   return (
-    <div className="game" data-phase={phase}>
+    <div className="game" data-phase={phase} onPointerDown={() => setTold(true)}>
       <canvas ref={canvas} aria-hidden="true" />
       <div className="words" ref={words}>
         <header>
-          <p>{phase !== 'start' && phase !== 'total' && w.turn(view.turn + 1, PER_GAME)}</p>
+          <p>{phase !== 'start' && phase !== 'total' && <>{w.turn(view.turn + 1, PER_GAME)}{PLAYING.has(phase) && <span>, {w.speed}</span>}</>}</p>
           <div role="group" aria-label={w.language}>
             {(['es', 'en'] as const).map((l) => (
               <button key={l} lang={l} aria-pressed={l === language} onClick={() => {
@@ -101,7 +120,7 @@ export function Game({ doc, language, onLanguage }: {
           </div>
         </header>
         <main>
-          {phase === 'start' && <Start {...shared} price={() => priceAt(doc.opening, opening())} onAbout={() => setAbout(true)} />}
+          {phase === 'start' && <Start {...shared} told={told} onTold={() => setTold(true)} price={() => priceAt(doc.opening, opening())} onAbout={() => setAbout(true)} />}
           {phase === 'buying' && <Buying {...shared} state={view} round={r} price={live} />}
           {(phase === 'live' || phase === 'selling') && <Live {...shared} state={view} round={r} price={live} />}
           {phase === 'after' && <After {...shared} state={view} round={r} price={live} />}
@@ -129,12 +148,16 @@ export function Game({ doc, language, onLanguage }: {
     const say = (step: number) => money(r.price[step]! * STAKE, language)
     if (s.phase === 'buying') return w.buying
     if (s.phase === 'selling') return w.pressed(say(s.pressed!))
+    if (s.phase === 'after') return w.second(say(s.pressed!), say(s.sold!))
+    if (s.phase === 'result') return verdict(s.outcomes.at(-1)!, language)
+    if (s.phase === 'total') return summary(s.outcomes, language)
     if (s.phase !== 'live') return ''
     const sale = detectorSale(r, doc.delaySteps)
     const every = 5000 / doc.stepMs
     const heard = Math.floor(s.at / every) * every
-    if (heard === 0) return `${say(0)}. ${r.detector.action === 'skipped' ? w.beside.stayed : w.beside.in}`
+    const { detector, does } = w
+    if (heard === 0) return `${say(0)}. ${detector}: ${r.detector.action === 'skipped' ? does.out : does.in}`
     const rang = sale !== null && s.at >= sale && s.at < sale + every
-    return rang ? w.beside.sold(say(sale), Math.round((sale * doc.stepMs) / 1000)) : say(heard)
+    return rang ? `${detector}, ${say(sale)}: ${does.sold}` : say(heard)
   }
 }

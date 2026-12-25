@@ -3,18 +3,14 @@
  * `@200` is a browser with its letters set to twice the size.
  */
 import { mkdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { chromium } from 'playwright-core'
-import { preview } from 'vite'
+import { HOME, here, serve } from './serve.ts'
 
-const PORT = 5192
 const [language = 'es', ...asked] = process.argv.slice(2)
-const out = fileURLToPath(new URL('./out/', import.meta.url))
+const out = here('./out/')
 mkdirSync(out, { recursive: true })
-const sizes = asked.length ? asked : ['1440x900', '768x1024', '390x844', '844x390', '667x375', '320x568']
+const sizes = asked.length ? asked : ['1440x900', '1366x650', '768x1024', '390x844', '844x390', '667x375', '320x568']
 
-const server = await preview({ root: fileURLToPath(new URL('..', import.meta.url)), preview: { port: PORT } })
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ['--disable-gpu'] })
+const { browser, close } = await serve()
 await Promise.all(sizes.map(async (size) => {
   const [screen, letters] = size.split('@')
   const [width, height] = screen!.split('x').map(Number) as [number, number]
@@ -24,7 +20,7 @@ await Promise.all(sizes.map(async (size) => {
     const session = await page.context().newCDPSession(page)
     await session.send('Page.setFontSizes', { fontSizes: { standard: (16 * Number(letters)) / 100 } })
   }
-  await page.goto(`http://localhost:${PORT}/?l=${language}`)
+  await page.goto(`${HOME}?l=${language}`)
   await page.evaluate(() => document.fonts.ready)
   const shot = async (name: string, fullPage = false) => {
     await page.screenshot({ path: `${out}${size}-${language}-${name}.png`, fullPage })
@@ -50,11 +46,12 @@ await Promise.all(sizes.map(async (size) => {
       await act.click()
     }
     await run(1200)
+    for (let i = 0; i < 12; i++) await run(1000) // the round again
     if (look) await shot(`${look}-5result`)
   }
-  await run(7000)
+  await run(2500)
   await shot('0start')
-  await run(8000)
+  for (let i = 0; i < 9; i++) await run(1000)
   await shot('0start-rest')
   await round(24, 'a')
   await round(5)
@@ -70,6 +67,5 @@ await Promise.all(sizes.map(async (size) => {
   await shot('e-about')
   await page.close()
 }))
-await browser.close()
-await server.close()
+await close()
 process.exit()

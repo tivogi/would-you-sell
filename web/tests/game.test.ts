@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { FASTER, PAUSE, START, TOO_SOON, best, neverSelling, priceAt, rules, total, verdict, type State } from '../src/game.ts'
+import { FASTER, PAUSE, START, TOO_SOON, neverSelling, priceAt, rival, rules, total, winner, type State } from '../src/game.ts'
 import { detectorResult } from '../src/rounds.ts'
 import { document, round } from './helpers.ts'
 
@@ -84,24 +84,24 @@ test('a game is five coins, and the next one brings new coins', () => {
 
 test('the detector gets the same delay as you, and can stay out', () => {
   expect(detectorResult(round(), 4)).toBe(round().price[24])
-  expect(detectorResult(round({ detector: { action: 'skipped' } }), 4)).toBe(1)
+  expect(detectorResult(round({ detector: { action: 'skipped', index: -16 } }), 4)).toBe(1)
   expect(detectorResult(round({ detector: { action: 'held' } }), 4)).toBe(0.61)
 })
 
-test('the verdict measures what was made against what could be made', () => {
-  const r = round()
-  const possible = best(r, 4)
-  expect(possible).toBe(3)
-  const say = (you: number, sold: number | null = 10, most = possible) =>
-    verdict({ round: r, pressed: sold, sold, you, detector: 1 }, most)
-  expect([say(2.7), say(1.5), say(1.004), say(0.6), say(0.61, null)]).toEqual(['top', 'won', 'same', 'lost', 'never'])
-  // $110 when it reached $120 is half of what there was, and $103 of $104 is nothing to boast about.
-  expect([say(1.1, 10, 1.2), say(1.03, 10, 1.04)]).toEqual(['won', 'won'])
+test('the detector can be followed during the round', () => {
+  const does = (r: ReturnType<typeof round>, at: number) => Object.values(rival(r, at, 4))
+  const out = round({ detector: { action: 'skipped', index: -16 } })
+  expect([does(out, -17), does(out, -16), does(out, 90)]).toEqual([['watching', 1], ['out', 1], ['out', 1]])
+  const { price } = round() // the alarm rings at 20, and the sale takes four steps like yours
+  expect([-1, 19.5, 20, 24, 90].map((at) => does(round(), at))).toEqual([
+    ['watching', 1], ['in', price[19]], ['selling', price[20]], ['sold', price[24]], ['sold', price[24]],
+  ])
+  expect(does(round({ detector: { action: 'held' } }), 90)).toEqual(['in', price[90]])
 })
 
-test('nobody can get a price that passed before an order could arrive', () => {
-  const r = round({ price: [1, 5, 4, 3, 1.2, 1.1] })
-  expect(best(r, 4)).toBe(1.2)
+test('whoever has more whole dollars wins', () => {
+  const say = (you: number, detector: number) => winner({ round: round(), pressed: 1, sold: 5, you, detector })
+  expect([say(1.2, 1), say(0.9, 1), say(1.004, 1)]).toEqual(['you', 'detector', 'even'])
 })
 
 describe('a reload', () => {
@@ -130,4 +130,5 @@ test('the price moves between two steps', () => {
   expect(priceAt(round(), 0.5)).toBeCloseTo(1.025)
   expect(priceAt(round(), 100)).toBe(0.5)
   expect(priceAt(round(), -0.5)).toBeCloseTo(0.9875)
+  expect([priceAt(round(), 101), priceAt(round(), 102)]).toEqual([0.55, 0.61]) // and then, the rest
 })

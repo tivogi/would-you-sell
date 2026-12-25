@@ -53,14 +53,22 @@ header [aria-pressed='true'] { text-decoration: underline; text-decoration-thick
 .headline { font-size: min(14.5vw, 15.5vh); }
 .headline:lang(en) { line-height: 1.04; } /* the tail of the y */
 .lead { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem 2.5rem; margin-top: 1.4rem; font-size: clamp(1.05rem, 1.35vw, 1.35rem); line-height: 1.36; font-weight: 600; }
+/* It takes its place first, so that the chart moves away before the words appear. */
+.lead { animation: arrive .35s step-end; }
+.lead:focus-within { animation: none; }
+@keyframes arrive { from { visibility: hidden; } }
 .lead p { text-wrap: pretty; max-width: 38ch; }
 .lead .past { font-weight: 500; }
+.lead p:first-child { font-size: 1.12em; line-height: 1.28; }
 .link { padding: 0; border: 0; background: none; font-weight: 700; text-align: left; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .22em; }
 
 .line { font-size: clamp(1.2rem, 2vw, 1.75rem); line-height: 1.25; letter-spacing: -.01em; }
 .line span { font-weight: 500; }
 .stake { margin-top: clamp(.6rem, 2vh, 1.4rem); font-size: min(39vh, 34vw); }
-.note { min-height: 1.4em; margin-top: .8rem; font-size: clamp(1.1rem, 1.6vw, 1.5rem); font-weight: 700; }
+.rival { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .9em; margin-top: .8rem; font-size: clamp(1.1rem, 1.6vw, 1.5rem); font-weight: 600; }
+.rival span { font-weight: 700; white-space: nowrap; }
+.rival b { margin-left: .25em; font: 800 1.2em/1 var(--price); font-stretch: 100%; font-variant-numeric: tabular-nums; }
+.rival .sign, .lead .sign { vertical-align: -.06em; margin-right: .12em; }
 
 dl, dd { margin: 0; }
 dt { display: flex; align-items: center; gap: .45em; font-weight: 700; }
@@ -76,9 +84,8 @@ dt { display: flex; align-items: center; gap: .45em; font-weight: 700; }
 .did { font-size: .9em; }
 .sign { width: .85em; height: .85em; flex: none; fill: currentColor; }
 /* The words start where the columns above them start. */
-.story { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem clamp(1rem, 3vw, 3.2rem); margin-top: clamp(.7rem, 2vh, 1.3rem); font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.4; font-weight: 500; }
-.story p { text-wrap: pretty; max-width: 62ch; }
-.story p + p { grid-column: span 2; }
+.story { padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem clamp(1rem, 3vw, 3.2rem); margin-top: clamp(.7rem, 2vh, 1.3rem); font-size: clamp(1rem, 1.25vw, 1.2rem); line-height: 1.4; font-weight: 500; }
+.story li { text-wrap: pretty; max-width: 40ch; }
 
 /* The total is a page to read, so it scrolls, and the button makes room. */
 [data-phase='total'] { --act: clamp(4.4rem, 11vh, 6rem); }
@@ -105,13 +112,14 @@ dialog > div { padding: 0 clamp(1.25rem, 5vw, 3rem) 3rem; }
 dialog .top { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: clamp(1rem, 3vh, 2rem) 0 .8rem; background: var(--ice); }
 dialog h2:focus { outline: none; }
 dialog p { margin-top: 1rem; text-wrap: pretty; }
-dialog h3 { margin-top: 1.8rem; font-size: 1.125rem; }
+dialog h3 { margin-top: 1.8rem; font-size: 1.25rem; }
+dialog section p { margin-top: .7rem; }
 dialog ul { margin: .4rem 0 0; padding: 0; list-style: none; }
 dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight: 700; text-underline-offset: .22em; text-decoration-thickness: 2px; }
 
 .waiting { display: grid; align-content: center; gap: 1rem; min-height: 100dvh; padding: 0 var(--edge) var(--act); }
 .waiting h1 { font: 800 min(9vw, 5rem) / .95 var(--price); font-stretch: 64%; letter-spacing: -.03em; }
-.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.unseen { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 [data-phase='after'], [data-phase='result'] { --act: clamp(4.4rem, 13vh, 8.5rem); }
 
@@ -120,8 +128,6 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   .lead { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .past { grid-column: span 2; }
   .lead .past { max-width: 60ch; }
-  .story { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .story p + p { grid-column: auto; }
   .ending { grid-template-columns: minmax(0, 1fr); }
   .lesson { order: 1; }
 }
@@ -151,12 +157,11 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   .words { padding-top: 0; }
   .line { font-size: 1.12rem; }
   .stake { font-size: min(36vh, 26vw); }
-  .note { margin-top: .4rem; font-size: 1rem; }
+  .rival { margin-top: .4rem; font-size: 1rem; }
   .lead, .story { display: block; font-size: .93rem; line-height: 1.28; margin: 0; }
   .lead p { max-width: none; }
-  .lead p + p, .story p + p { margin-top: .45rem; }
+  .lead p + p, .story li + li { margin-top: .45rem; }
   .headline { font-size: min(6.6vw, 18vh); }
-  .past span { display: none; }
   [data-phase='start'] main, [data-phase='result'] main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 2rem; }
   [data-phase='result'] .line, [data-phase='result'] .three { grid-column: 1; }
   [data-phase='result'] .three { column-gap: 1rem; margin-top: .5rem; }
@@ -167,6 +172,9 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   .pair .figure { font-size: min(27vh, 13vw); }
 }
 @media (max-width: 30em) {
+  header { gap: .5rem; }
+  header p { white-space: nowrap; }
+  header p span { display: none; }
   [data-phase='buying'] .line span, [data-phase='live'] .line span, [data-phase='selling'] .line span { display: block; }
 }
 @media (max-width: 22em) {
@@ -178,6 +186,9 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   header { flex-wrap: wrap; justify-content: flex-start; gap: 0 1rem; font-size: .85rem; }
   header div { margin: 0 0 0 -.6rem; }
   .line { font-size: 1.05rem; }
+  /* The captions of the chart stay small here, so the opening is also told in the page. */
+  .beats { position: static; width: auto; height: auto; margin: 1rem 0 0; clip-path: none; list-style: none; white-space: normal; font-weight: 600; }
+  .beats li + li { margin-top: .5rem; }
   .three { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .three > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: none; grid-row: auto; align-items: center; column-gap: .5rem; }
   .three dt { align-items: center; }
@@ -186,4 +197,4 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   .coins { overflow-x: auto; }
   dialog .top { flex-wrap: wrap; gap: .4rem 1rem; }
 }
-@media (prefers-reduced-motion: reduce) { .act { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .act { transition: none; } .lead { animation: none; } }

@@ -137,24 +137,35 @@ export interface Saved {
 
 export type Rules = ReturnType<typeof rules>
 
-/** Price between two steps, so that the movement is continuous. Steps below zero are the climb. */
+/**
+ * Price between two steps, so that the movement is continuous. Steps below zero are the climb, and
+ * those after the two minutes are the thirteen that followed.
+ */
 export function priceAt(r: Round, at: number): number {
-  const step = (i: number) => (i < 0 ? r.climb[Math.max(0, r.climb.length + i)]! : r.price[Math.min(r.price.length - 1, i)]!)
+  const all = r.price.length + r.rest.length - 1
+  const step = (i: number) =>
+    i < 0 ? r.climb[Math.max(0, r.climb.length + i)]!
+    : i < r.price.length ? r.price[i]! : r.rest[Math.min(i, all) - r.price.length]!
   const i = Math.floor(at)
   return step(i) + (step(i + 1) - step(i)) * (at - i)
 }
 
-/** The best price anybody could get: an order takes `delay` steps, so the first ones are out of reach. */
-export const best = (r: Round, delay: number) => Math.max(...r.price.slice(delay))
+export type Doing = 'watching' | 'out' | 'in' | 'selling' | 'sold'
 
-export type Verdict = 'never' | 'top' | 'same' | 'won' | 'lost'
+/** What the detector is doing at a step, and what it has for each dollar. */
+export function rival(r: Round, at: number, delay: number): { does: Doing; has: number } {
+  const d = r.detector
+  if (d.action === 'skipped') return { does: at < d.index ? 'watching' : 'out', has: 1 }
+  if (at < 0) return { does: 'watching', has: 1 }
+  const now = r.price[Math.min(r.price.length - 1, Math.floor(at))]!
+  if (d.action === 'held' || at < d.index) return { does: 'in', has: now }
+  return at < d.index + delay ? { does: 'selling', has: now } : { does: 'sold', has: r.price[d.index + delay]! }
+}
 
-/** `possible` is the best price anybody could get. Near the top means most of the possible gain. */
-export function verdict(o: Outcome, possible: number): Verdict {
-  if (o.sold === null) return 'never'
-  if (Math.round(o.you * STAKE) === STAKE) return 'same'
-  if (o.you < 1) return 'lost'
-  return possible >= 1.1 && o.you - 1 >= 0.8 * (possible - 1) ? 'top' : 'won'
+/** Who took more home, in the whole dollars that are read on the screen. */
+export function winner(o: Outcome): 'you' | 'detector' | 'even' {
+  const gap = Math.round(o.you * STAKE) - Math.round(o.detector * STAKE)
+  return gap > 0 ? 'you' : gap < 0 ? 'detector' : 'even'
 }
 
 export const total = (outcomes: Outcome[], who: 'you' | 'detector') =>

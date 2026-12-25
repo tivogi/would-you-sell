@@ -136,13 +136,14 @@ def facts(evaluation: dict) -> dict:
         "detector": {
             "caught": use["caught_of_moved"],
             "falsePer100Days": use["false_per_100_days"],
+            "wait": use["median_seconds"],
         },
     }
 
 
 def to_document(rounds: list[Round], opening: Round, measured: dict, config: dict) -> dict:
     document = {
-        "version": 3,
+        "version": 4,
         "stepMs": STEP_MS,
         "delaySteps": DELAY_STEPS,
         "waitSteps": BUY_DELAY * 1000 // STEP_MS,
@@ -167,7 +168,7 @@ def _report(rounds: list[Round], out: Path) -> None:
     print(f"{'round':<24}{'kind':<10}{'peak':>6}{'at':>8}{'2 min':>7}{'15 min':>7}  detector")
     for r in rounds:
         if r.skipped:
-            did = "stayed out"
+            did = f"warned {-r.alert_index * STEP_MS / 1000:.0f}s before, stayed out"
         elif r.alert_index is None:
             did = f"never sold, x{r.detector_result:.2f}"
         else:

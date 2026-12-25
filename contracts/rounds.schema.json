@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["version", "stepMs", "delaySteps", "waitSteps", "sources", "facts", "opening", "rounds"],
   "properties": {
-    "version": { "const": 3 },
+    "version": { "const": 4 },
     "stepMs": { "const": 250 },
     "delaySteps": {
       "description": "Steps between deciding to sell and the sale. The same for the player and the detector.",
@@ -47,10 +47,15 @@
           "description": "The detector you play against, on dates it had never seen.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["caught", "falsePer100Days"],
+          "required": ["caught", "falsePer100Days", "wait"],
           "properties": {
             "caught": { "type": "number", "minimum": 0, "maximum": 1 },
-            "falsePer100Days": { "type": "number", "minimum": 0 }
+            "falsePer100Days": { "type": "number", "minimum": 0 },
+            "wait": {
+              "description": "Seconds between the start of the rise and the alarm, in half of the pumps it caught.",
+              "type": "number",
+              "minimum": 0
+            }
           }
         }
       }
@@ -87,13 +92,22 @@
           "type": ["integer", "null"]
         },
         "detector": {
-          "description": "skipped: it raised the alarm before you bought. sold: it decided at `index`. held: it never sold.",
+          "description": "skipped: it raised the alarm before you bought, so it never bought. sold: it raised it afterwards, and sold. held: no alarm in time, so it never sold. `index` is the step of the alarm, counted from your purchase.",
           "oneOf": [
             {
               "type": "object",
               "additionalProperties": false,
               "required": ["action"],
-              "properties": { "action": { "enum": ["skipped", "held"] } }
+              "properties": { "action": { "const": "held" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["action", "index"],
+              "properties": {
+                "action": { "const": "skipped" },
+                "index": { "type": "integer", "minimum": -240, "maximum": 0 }
+              }
             },
             {
               "type": "object",

@@ -36,8 +36,7 @@ class Round:
     coin: str
     opened_ms: int
     announced_ms: int | None  # None for an ordinary rise
-    skipped: bool  # the detector raised the alarm before you bought, so it stayed out
-    alert_index: int | None
+    alert_index: int | None  # step of the alarm, counted from your purchase. None if it never rang
     climb: np.ndarray  # ten calm seconds, and the five between the start and your purchase
     price: np.ndarray
     rest: np.ndarray  # from the end of the two minutes to fifteen minutes after buying
@@ -51,6 +50,11 @@ class Round:
     def id(self) -> str:
         stamp = datetime.fromtimestamp(self.opened_ms / 1000, UTC).strftime("%Y%m%d-%H%M%S")
         return f"{self.coin}-{stamp}"
+
+    @property
+    def skipped(self) -> bool:
+        """The alarm came before you bought, so the detector stayed out."""
+        return self.alert_index is not None and self.alert_index <= 0
 
     @property
     def later(self) -> float:
@@ -67,12 +71,10 @@ class Round:
         return float(self.price[self.alert_index + DELAY_STEPS])
 
     def as_json(self) -> dict:
-        if self.skipped:
-            detector = {"action": "skipped"}
-        elif self.alert_index is None:
+        if self.alert_index is None:
             detector = {"action": "held"}
         else:
-            detector = {"action": "sold", "index": self.alert_index}
+            detector = {"action": "skipped" if self.skipped else "sold", "index": self.alert_index}
         before = self.before and {
             "timesUsual": round(self.before.times_usual, 1),
             "price": round(self.before.price, 3),
@@ -111,16 +113,13 @@ def build_round(
     price = around[waited:]
     every = REST_STEP * SECOND // STEP_MS
 
-    after_buying = None if alarm_ms is None else alarm_ms - bought
-    skipped = after_buying is not None and after_buying <= 0
-    index = None if after_buying is None or skipped else after_buying // STEP_MS
+    index = None if alarm_ms is None else (alarm_ms - bought) // STEP_MS
     if index is not None and index + DELAY_STEPS >= STEPS:
         index = None
     return Round(
         coin,
         opened_ms,
         announced_ms,
-        skipped,
         index,
         around[:waited],
         price[:STEPS],
