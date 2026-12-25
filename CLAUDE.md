@@ -22,6 +22,7 @@ npm test
 npm run build && npm run e2e         # needs CHROMIUM=<path> or playwright's own browser
 node e2e/pictures.ts en              # one picture per state, then e2e/sheet.py
 node e2e/film.ts                     # the README film and the link picture
+node e2e/film.ts es 390x844          # one picture per second of a visit, to read it as a stranger
 ```
 
 ## Rules
@@ -36,7 +37,8 @@ node e2e/film.ts                     # the README film and the link picture
 8. The dates from October 2020 on are open. Do not tune anything with them: a new idea needs new dates, and its question committed first, as in `docs/EVALUATION-ADDENDUM-2.md`.
 9. One motion engine: `web/src/glide.ts`. New movement must show data or answer an action.
 10. The rounds come from `wys choose`. Never add one by hand.
-11. The game rules live in `web/src/game.ts`, pure and without a clock. The screen only draws them.
+11. Whatever is read while something moves has at most thirteen words and no jargon. `web/src/captions.ts` decides where it goes.
+12. The game rules live in `web/src/game.ts`, pure and without a clock. The screen only draws them.
 
 ## Done means
 

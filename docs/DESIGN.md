@@ -32,7 +32,26 @@ One figure, one shape, one button. The button runs along the bottom of the scree
 
 The header is part of the page, not laid over it, so nothing can ever be printed under it. Sizes change in `em`: larger letters bring the narrow layout instead of breaking the wide one.
 
-The dotted line is what you paid, always marked `$100`. Before it, paler, is the climb you did not own. Three marks tell who sold where, by shape and not by colour: a circle for you, a square for the detector, a triangle for the peak. The hollow circle is where you pressed, and the solid one is where you were paid.
+The dotted line is what you paid, always marked `$100`. Before it, paler, is the climb you did not own. Marks tell who did what by shape and not by colour: a circle for you, a square for the detector, a triangle for the peak. The hollow circle is where you pressed, and the solid ones are where you bought and where you were paid.
+
+## It explains itself while it moves
+
+The test is a stranger who watches forty-odd seconds of it without sound. The reasons are in [ADR 0009](adr/0009-explain-while-it-moves.md).
+
+| When | What is shown | What the stranger should be able to say |
+|---|---|---|
+| Opening, 9 s | A real scam behind the title, with three captions on its line. Then the task and the rival | A group agrees to buy at once, it jumps, they sell to the late ones and it falls |
+| Buying, 5 s | The start of the rise with its price, and the warning of the detector | I am late, and the detector already warned |
+| Yours, 2 min | "Sell before it falls", the amount, and the rival with its money and what it is doing | I have to sell in time, and the detector is playing too |
+| Sold | Both prices of the honest second, and what you would have had by waiting | The order takes a second, and after I left it went on |
+| Result, 8 s | One sentence of verdict. The round again, stopping at every moment | What it was, who won and why |
+| Total | The name of the scam, how often it hurts, what a detector is for and what it cannot do | Why this matters |
+
+**Captions** stand above the line, each one with a pole down to its moment. They form a staircase from left to right, so a pole never has to cross a text. In the first coin and in every result they are full sentences on a wide screen. In the other coins, and on phones, they are two or three words. When a screen is too low for all of them, the oldest leave.
+
+**The rival** has one line, always under the amount: its square, its money, and one of five states. It is watching, it warned and stays out, it bought with you, it is selling, it has sold.
+
+Texts that are read while something moves have at most thirteen words. The names of the trade stay in "How it works".
 
 ## The second that hurts
 
@@ -46,19 +65,20 @@ The result gives the two minutes 70% of the width and the thirteen that follow t
 |---|---|---|
 | Width of the figure | Shows the size of the gain | A spring without bounce, about 260 ms, that can change target at any time |
 | Colour of the screen | Shows how far from calm you are | The same spring and the same clock |
-| The title on arrival | Teaches that letters can stretch with the price | It follows the opening pump, once |
+| The title and the line on arrival | Teach what the scam is, and that letters can stretch with the price | The opening scam goes by once, with a pause at each caption. Any touch ends it |
+| The replay in the result | Names every moment of the round just played | It travels to each caption and waits there to be read |
 
 The spring is `web/src/glide.ts`, a few lines of our own. The first version used a small library, `ola`, which breaks if the clock of the browser goes back. A critically damped spring has an exact formula, so it gives the same answer at 30 or 144 frames per second.
 
-**Reduced motion:** width and colour jump to their value. The chart still advances, because it is the content.
+**Reduced motion:** width and colour jump to their value, and the opening and the replay are shown finished, with all their captions. During the round the chart still advances, because it is the content.
 
 ## States
 
-Start, buying, live, selling, sold and waiting, result, total, where this comes from, loading, and rounds unavailable. In a result: gain, loss, same, near the top, never sold; and for the detector: sold, held, never bought. Gains and losses are told by the figure and the words, never by colour alone.
+Opening, start, buying, live, selling, sold and waiting, result, total, how it works, loading, and rounds unavailable. A result says one of four things about the coin (a scam, a scam the detector missed, a rise of its own, a false alarm) and who won; and for the detector: never bought, sold, held. Gains and losses are told by the figure and the words, never by colour alone.
 
 Each state is checked on nine screens, from 1440 by 900 to 320 by 568 and three phones lying down, in both languages, and again with letters twice as large. `npm run e2e` fails if a word is cut or cannot be reached.
 
-When the chart has less than 130 pixels it keeps its marks and drops its words, which are also above it.
+The line of the chart never gets less than 60 pixels. When there is no room for the captions it keeps its marks, and the words above say the same.
 
 ## References
 

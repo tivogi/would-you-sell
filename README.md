@@ -1,10 +1,26 @@
 # Would you sell in time?
 
-A coin shoots up and you put in $100. It really happened, second by second, at this speed. It may be a scam run from Telegram or a rise like any other. You choose when to sell, against a detector that cannot see the future either.
+A group agrees on Telegram to buy the same coin at once. The price jumps, the organisers sell to whoever arrives late, and it falls. That scam is called a pump and dump, and this game replays real ones at the speed they had.
 
-![A real pump from January 2021. The player presses sell at $338 and gets $99, because the order takes one second](docs/img/round.gif)
+You are the one who arrives late, with $100, and you choose when to sell. Your rival is a detector that warns when a rise looks staged. Some of the coins rose on their own.
 
-*NEBL, 2 January 2021, at the speed it had. The player pressed at $338 and got $99: the order took one second.*
+![A visit to the game: a scam explained on its own line, a real case from August 2021 played by somebody who sells in time, and the same case replayed with every moment named](docs/img/round.gif)
+
+*NAS, 22 August 2021, at the speed it had. The detector warned one second after the rise began. The player bought five seconds late and sold in time.*
+
+## What the detector does
+
+It answers one question: **does this rise look staged?** When a coin shoots up, it watches it every second for one minute, comparing the price, the purchases and the number of trades with the day before. It does not know the name of the coin, the date or what comes next. If the rise looks enough like the scams it studied, it warns.
+
+It does not predict the top, nor the best moment to sell. Its money in the game follows from the warning:
+
+| The warning comes | The detector | What it has at the end |
+|---|---|---|
+| Before your purchase goes through | Does not buy | Its $100 |
+| After you both bought | Sells, and its order takes one second, like yours | The price of that second |
+| Never | Keeps the coin | The price after fifteen minutes |
+
+It is sometimes wrong. A false alarm keeps it out of a rise that was fine, and the game says so.
 
 ## Three findings
 
@@ -24,6 +40,8 @@ A coin shoots up and you put in $100. It really happened, second by second, at t
 | Fixed rule | 76% (68% to 82%) | 23.8 (19.4 to 28.6) | 69% | 1 s |
 
 Pumps of 5% or more, October 2020 to April 2022, dates that built nothing, with 95% intervals. The published signals are those of [La Morgia et al.](https://doi.org/10.1145/3561300), trained and judged with the same tools. **Tell them the time of day and they are as good as the model**, because groups like round hours: 82% with 1.1, against 83% with 1.7.
+
+The rival in the game uses the same model with a looser alarm, because there a second matters more than a false alarm: 88% with 5.5, half of them within 1 s.
 
 The ROC-AUC of the model is 0.967 (0.943 to 0.985). It says little here, since the single signal has 0.959. The [full report](docs/EVALUATION.md) also has what the alarm is worth as advice, the announcements that failed, and [five mistakes](docs/ERRORS.md) looked at one by one.
 
@@ -54,7 +72,7 @@ flowchart LR
   D --> E[Static game]
 ```
 
-Python runs once. The page is 84 KB of compressed code and 24 KB of compressed prices, with no server, no cookies and no requests to anybody else. More in [architecture](docs/ARCHITECTURE.md), [design](docs/DESIGN.md) and [decisions](docs/adr/README.md).
+Python runs once. The page is 86 KB of compressed code and 24 KB of compressed prices, with no server, no cookies and no requests to anybody else. More in [architecture](docs/ARCHITECTURE.md), [design](docs/DESIGN.md) and [decisions](docs/adr/README.md).
 
 ## Run it
 
@@ -80,7 +98,7 @@ uv run --group model wys choose                 # picks the rounds
 
 The full evaluation downloads about 32,000 small files the first time, one per coin and day. After that it takes about twenty minutes on six cores, without a graphics card.
 
-In `web`, `npm test` checks the rules of the game and `npm run e2e` plays a whole game in a real browser.
+In `web`, `npm test` checks the rules of the game and the captions of every round, and `npm run e2e` plays a whole game in a real browser, in both languages, with [axe](https://github.com/dequelabs/axe-core) looking at every state.
 
 ## Limits
 

@@ -10,3 +10,4 @@
 | [0006](0006-count-from-the-rise.md) | The five seconds count from the rise, not from the announcement | Accepted |
 | [0007](0007-rounds-by-rule.md) | The rounds are picked by a rule | Accepted, the rule was corrected |
 | [0008](0008-the-whole-quarter-of-an-hour.md) | Whoever does not sell is paid at fifteen minutes | Accepted |
+| [0009](0009-explain-while-it-moves.md) | The page explains itself while it moves | Accepted |

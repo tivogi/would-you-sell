@@ -10,5 +10,6 @@ One prompt per stage. Each one works in a new Claude Code session opened in this
 | [04](04-screen.md) | The approved screen, playing real rounds | Done |
 | [05](05-evaluation.md) | Honest evaluation, and a learned model only if it wins | Done, the model won |
 | [06](06-share-and-ship.md) | Share image, accessibility pass, ready to publish | Done, not published |
+| [07](07-explain-itself.md) | A page that a stranger understands without sound | Done: [ADR 0009](../docs/adr/0009-explain-while-it-moves.md) |
 
 The prompts are kept as they were written. Where the result differs, the documents explain why: the web follows [DESIGN.md](../docs/DESIGN.md), and the choice of rounds and the second measurement came from the comments of an outside reviewer.
