@@ -619,7 +619,7 @@ def _others(result: dict) -> list[str]:
     ]
 
 
-def _limits(result: dict) -> list[str]:
+def _limits(_: dict) -> list[str]:
     return [
         "## What to keep in mind",
         "",

@@ -50,10 +50,10 @@ def trade_off(
         _text(24, 52, "Newest dates, never used to build or tune anything. Dots are the thresholds set beforehand"),
     ]  # fmt: skip
     for share in (0, 0.25, 0.5, 0.75, 1):
-        body.append(
-            f'<line x1="{left}" x2="{right}" y1="{y(share)}" y2="{y(share)}" stroke="{HAIR}"/>'
-        )
-        body.append(_text(left - 10, y(share) + 4, f"{share:.0%}", text_anchor="end"))
+        body += [
+            f'<line x1="{left}" x2="{right}" y1="{y(share)}" y2="{y(share)}" stroke="{HAIR}"/>',
+            _text(left - 10, y(share) + 4, f"{share:.0%}", text_anchor="end"),
+        ]
     for value in range(0, limit + 1, 5):
         body.append(_text(x(value), bottom + 20, str(value), text_anchor="middle"))
     body.append(
@@ -92,5 +92,5 @@ def small_multiples(panels: list[dict]) -> str:
         )
         body.append(_path([(px(k), py(v)) for k, v in enumerate(price)], RULE))
         body.append(_dot(px(panel["at"]), py(price[panel["at"]]), MODEL))
-    return _page(24 * 2 + columns * width + (columns - 1) * gap, 24 + rows * (height + 78), 
+    return _page(24 * 2 + columns * width + (columns - 1) * gap, 24 + rows * (height + 78),
                  "Price around five mistakes", body)  # fmt: skip

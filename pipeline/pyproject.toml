@@ -3,6 +3,7 @@ name = "wys"
 version = "0.1.0"
 description = "Builds playable rounds from real pump-and-dump trades"
 requires-python = ">=3.12"
+license = "LicenseRef-PolyForm-Strict-1.0.0"
 dependencies = ["numpy>=2", "jsonschema>=4"]
 
 [project.scripts]
@@ -29,3 +30,17 @@ pythonpath = ["tests"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.ruff.lint]
+select = ["ARG", "B", "C4", "E4", "E7", "E9", "F", "I", "PERF", "PTH", "RET", "RUF", "S", "SIM", "UP", "W"]
+ignore = [
+    "E731",   # one-line formatters read better next to the table that they fill
+    "RUF001", "RUF002", "RUF003", # the texts are bilingual and use their own signs
+    "RUF005", # `+` also adds vectors here, and the suggested change would join them
+    "S310",   # every address is a constant of this code
+    "S311",   # chance is for simulations, never for secrets
+    "S603", "S607", # no command is built from what somebody typed
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["ARG", "S101", "S608"]

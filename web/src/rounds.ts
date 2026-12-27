@@ -8,7 +8,7 @@ export type Detector = { watched: Watched[] } & (
 // `timesUsual` is what was traded in the five seconds before it, against the usual five.
 
 /** One minute of watching: a score per second, from 0 to 1. The first is known at the step `at`. */
-export interface Watched { at: number; scores: number[] }
+interface Watched { at: number; scores: number[] }
 
 export interface Round {
   id: string

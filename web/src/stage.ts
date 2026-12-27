@@ -6,7 +6,7 @@ import { priceAt } from './game.ts'
 import { SECOND, later, scores, type Round } from './rounds.ts'
 
 /** `live` leaves room for what has not happened. `two` shows the two minutes, `all` the fifteen. */
-export type View = 'live' | 'two' | 'all'
+type View = 'live' | 'two' | 'all'
 
 export interface Scene {
   round: Round

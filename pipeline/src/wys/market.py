@@ -7,6 +7,7 @@ would get, nor how many of them would be true, because the rare thing is the pum
 import re
 import urllib.parse
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -61,10 +62,10 @@ def month_of_everything(month: date, data: Path) -> list[CoinDay]:
         eve = month - timedelta(days=1)
 
         def get(file: tuple[str, date]) -> None:
-            try:
+            with suppress(
+                MissingDay
+            ):  # a coin that started this month has no trades the day before
                 fetch_trades(f"{file[0]}BTC", file[1].isoformat(), data / "raw")
-            except MissingDay:
-                pass  # a coin that started this month has no trades the day before
 
         list(pool.map(get, [(d.symbol, d.day) for d in days] + [(c, eve) for c in have if have[c]]))
     return days

@@ -21,7 +21,7 @@ const NAMES: [number, CanvasFontStretch][] = [
 const named = (w: number) => NAMES.reduce((a, b) => (Math.abs(b[0] - w) < Math.abs(a[0] - w) ? b : a))[1]
 
 /** The sentence and the amount above; below, the five coins as they went and where you left each. */
-export function draw(canvas: HTMLCanvasElement, { outcomes, you, detector, never, language }: Score) {
+function draw(canvas: HTMLCanvasElement, { outcomes, you, detector, never, language }: Score) {
   const w = WORDS[language]
   const say = (v: number) => money(v * STAKE, language)
   canvas.width = W

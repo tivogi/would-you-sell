@@ -32,6 +32,7 @@ export function About({ doc, language, w, onClose }: { doc: Document; language: 
     ...(repo ? [[repo, w.code]] : []),
   ] as [string, string][]
   return (
+    // oxlint-disable-next-line click-events-have-key-events, no-noninteractive-element-interactions -- Escape already closes a dialog; this is the click outside
     <dialog ref={dialog} onClose={onClose} onClick={(e) => e.target === dialog.current && dialog.current!.close()} aria-labelledby="about">
       <div>
         <div className="top">
