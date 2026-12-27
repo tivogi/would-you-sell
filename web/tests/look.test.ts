@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { COLOURS, NARROW, REST, WIDE, heat, width, type Rgb } from '../src/heat.ts'
 import { Glide } from '../src/glide.ts'
-import { PER_GAME, detectorResult, later, type Document, type Round } from '../src/rounds.ts'
+import { PER_GAME, detectorResult, later, scores, type Document, type Round } from '../src/rounds.ts'
 import { WORDS, facts, money, verdict } from '../src/words.ts'
-import { round } from './helpers.ts'
+import { document, held, round, skipped } from './helpers.ts'
 
 const light = (c: Rgb) => {
   const [r, g, b] = c.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as Rgb
@@ -61,35 +61,38 @@ describe('movement', () => {
 })
 
 describe('words', () => {
-  const plain = round({ kind: 'ordinary', announcedAt: null, before: null, detector: { action: 'held' } })
+  const plain = round({ kind: 'ordinary', announcedAt: null, before: null, detector: held })
   test('both languages say the same things', () => {
     const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v).map((x) => `${k}.${x}`) : [k]))
     expect(keys(WORDS.en)).toEqual(keys(WORDS.es))
   })
-  test('a scam names who was already in, and an ordinary rise does not', () => {
-    expect(facts(round(), 0.672, 'es')).toEqual([
+  test('a round says what it was, what the detector saw and who was already in', () => {
+    const doc = document([])
+    expect(facts(round(), doc, 'es')).toEqual([
       'AAA, 1 de enero de 2020: un grupo de Telegram mandó a comprarla.',
+      'El detector avisó a los 10 s: en cinco segundos se operó 1.200 veces lo habitual.',
       'En la hora anterior alguien ya compraba, 20% más barato que vos.',
-      'En 67 de cada 100 estafas, llegar tarde y esperar pierde plata.',
     ])
-    expect(facts(round({ before: null }), 0.672, 'en')).toHaveLength(2)
-    expect(facts(plain, 0.672, 'en')).toEqual([
+    expect(facts(round({ before: null }), doc, 'en')).toHaveLength(2)
+    expect(facts({ ...plain, detector: skipped(-80) }, doc, 'en')[1]).toBe('The detector was wrong: it warned before this rise, because 1,200 times the usual changed hands.')
+    expect(facts(round({ detector: held }), doc, 'es')[1]).toBe('Al detector se le escapó: llegó a sospechar 48 de 100 y avisa desde 76.')
+    expect(facts(plain, doc, 'en')).toEqual([
       'AAA, 1 January 2020: nobody recorded an announcement.',
-      'Rising fast is not enough. It did not look staged to the detector.',
+      'It did not look staged to the detector: its suspicion got to 48 of 100, and it warns from 76.',
     ])
   })
   test('the verdict says what it was, who won and why, and owns the mistakes of the detector', () => {
     const say = (r: Round, you: number, detector: number) => verdict({ round: r, pressed: 1, sold: 5, you, detector }, 'es')
-    const skipped = { action: 'skipped', index: -16 } as const
-    expect(say(round({ detector: skipped }), 0.8, 1)).toBe('Era una estafa. Te ganó el detector: avisó y no entró.')
-    expect(say({ ...plain, detector: skipped }, 1.2, 1)).toBe('Esta subió sola: fue una falsa alarma. Le ganaste al detector, que no quiso entrar.')
+    const out = skipped(-16)
+    expect(say(round({ detector: out }), 0.8, 1)).toBe('Era una estafa. Te ganó el detector: avisó y no entró.')
+    expect(say({ ...plain, detector: out }, 1.2, 1)).toBe('Esta subió sola: fue una falsa alarma. Le ganaste al detector, que no quiso entrar.')
     expect(say(plain, 0.9, 0.9)).toBe('Esta subió sola. Empataste con el detector, que no avisó.')
-    expect(say(round({ detector: { action: 'held' } }), 0.9, 0.5)).toContain('no la vio')
+    expect(say(round({ detector: held }), 0.9, 0.5)).toContain('no la vio')
   })
   test('what is read while something moves is short, and has no jargon', () => {
     for (const w of [WORDS.es, WORDS.en]) {
       const { long, short } = w.marks
-      const moving = [...w.beats, w.task, w.rival, ...Object.values(w.does), ...[long, short].flatMap((m) => Object.values(m).map((f) => f('$100'))),
+      const moving = [...w.beats, w.spotted(2), w.task, w.rival, w.purpose, w.waking, w.stamp.join(' '), w.level(8, 76), w.most(8, 76), w.because('1,200'), ...Object.values(w.alarm), ...Object.values(w.does), ...[long, short].flatMap((m) => Object.values(m).map((f) => f('$100'))),
         ...Object.values(w.was), ...Object.values(w.winner).flatMap((o) => Object.values(o))]
       for (const text of moving) {
         expect(text.split(' ').length, text).toBeLessThanOrEqual(13)
@@ -105,11 +108,18 @@ describe('words', () => {
 describe('the published rounds', () => {
   const doc = JSON.parse(readFileSync(new URL('../public/rounds.json', import.meta.url), 'utf8')) as Document
   test('fill whole games, and each one mixes scams and ordinary rises', () => {
-    expect(doc.version).toBe(4)
+    expect(doc.version).toBe(5)
     expect(doc.rounds.length % PER_GAME).toBe(0)
     for (let i = 0; i < doc.rounds.length; i += PER_GAME) {
       const kinds = doc.rounds.slice(i, i + PER_GAME).map((r) => r.kind)
       expect(new Set(kinds).size).toBe(2)
+    }
+  })
+  test('show the alarm where the suspicion crosses the line, and nowhere else', () => {
+    for (const r of [doc.opening, ...doc.rounds]) {
+      const over = scores(r, Infinity).find((s) => s.score >= doc.facts.detector.threshold)?.at ?? null
+      // An alarm from before the picture has no bar of its own.
+      expect(over, r.id).toBe(r.detector.action === 'held' ? null : r.detector.index < -r.climb.length ? over : r.detector.index)
     }
   })
   test('do not teach that scams pay, nor that waiting does', () => {

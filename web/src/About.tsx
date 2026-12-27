@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { STAKE, later, type Document } from './rounds.ts'
-import { WORDS, day, money, percent, type Language, type Words } from './words.ts'
+import { WORDS, day, line, money, percent, type Language, type Words } from './words.ts'
 
 /** Known only when it is published: VITE_REPO=https://… npm run build */
 const repo: string | undefined = import.meta.env.VITE_REPO
@@ -11,7 +11,7 @@ export function About({ doc, language, w, onClose }: { doc: Document; language: 
     dialog.current!.showModal()
     dialog.current!.querySelector('h2')!.focus() // and not the first link, far below
   }, [])
-  const { caught, falsePer100Days, wait } = doc.facts.detector
+  const { caught, falsePer100Days, wait, threshold } = doc.facts.detector
   const wrong = falsePer100Days.toLocaleString(language === 'es' ? 'es-AR' : 'en-US', { maximumFractionDigits: 1 })
   const { boughtAt, price } = doc.opening
   const top = Math.max(...price)
@@ -21,7 +21,7 @@ export function About({ doc, language, w, onClose }: { doc: Document; language: 
   )
   const { detector, cases, rules } = w.aboutText
   const parts: [string, string[]][] = [
-    [detector.title, detector.text(percent(caught), wait, wrong)],
+    [detector.title, detector.text(percent(caught), wait, wrong, line(threshold))],
     [cases.title, cases.text(opening)],
     [rules.title, rules.text],
   ]

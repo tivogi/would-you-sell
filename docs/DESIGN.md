@@ -34,22 +34,32 @@ The header is part of the page, not laid over it, so nothing can ever be printed
 
 The dotted line is what you paid, always marked `$100`. Before it, paler, is the climb you did not own. Marks tell who did what by shape and not by colour: a circle for you, a square for the detector, a triangle for the peak. The hollow circle is where you pressed, and the solid ones are where you bought and where you were paid.
 
+## The detector is a square
+
+The square was its mark on the chart, and now it is its body. While it watches a rise, the square fills with ink as its suspicion grows, up to a dotted line. When it crosses the line it is stamped, "Looks staged", and stays so. No other solid block on the page looks like it except the button, and that is the point: one of them is what you do, and the other is what it says. The reasons are in [ADR 0010](adr/0010-show-what-the-detector-thinks.md).
+
+Under the price, on the same clock, a lane shows the same suspicion with one bar per second. Bars under the line are pale and bars over it are ink. A thick pole goes from the words "The detector warned here" through the price to the bar that rang, so where, when and why are one drawing.
+
+- The suspicion is a score from 0 to 100, never a percentage: it is not a probability.
+- The square is large next to the amount on a wide screen, and small under it on a phone.
+- The lane leaves when the chart has less than 170 pixels. The square and the words stay.
+
 ## It explains itself while it moves
 
 The test is a stranger who watches forty-odd seconds of it without sound. The reasons are in [ADR 0009](adr/0009-explain-while-it-moves.md).
 
 | When | What is shown | What the stranger should be able to say |
 |---|---|---|
-| Opening, 9 s | A real scam behind the title, with three captions on its line. Then the task and the rival | A group agrees to buy at once, it jumps, they sell to the late ones and it falls |
-| Buying, 5 s | The start of the rise with its price, and the warning of the detector | I am late, and the detector already warned |
-| Yours, 2 min | "Sell before it falls", the amount, and the rival with its money and what it is doing | I have to sell in time, and the detector is playing too |
+| Opening, 9 s | A real scam behind the title, with three captions on its line, and then where the detector saw it. After that, the task and the rival | A group agrees to buy at once, it jumps, they sell to the late ones and it falls |
+| Buying, 5 s | The start of the rise with its price, and the warning of the detector | I am late, and the detector already says that it looks staged |
+| Yours, 2 min | "Sell before it falls", the amount, and the rival: its square, its money, what it is doing and what it saw | I have to sell in time, and the detector is playing too |
 | Sold | Both prices of the honest second, and what you would have had by waiting | The order takes a second, and after I left it went on |
 | Result, 8 s | One sentence of verdict. The round again, stopping at every moment | What it was, who won and why |
-| Total | The name of the scam, how often it hurts, what a detector is for and what it cannot do | Why this matters |
+| Total | The name of the scam, how often it hurts, what the detector is for, what it did in these five and what it cannot do | Why this matters |
 
-**Captions** stand above the line, each one with a pole down to its moment. They form a staircase from left to right, so a pole never has to cross a text. In the first coin and in every result they are full sentences on a wide screen. In the other coins, and on phones, they are two or three words. When a screen is too low for all of them, the oldest leave.
+**Captions** stand above the line, each one with a pole down to its moment. They form a staircase from left to right, so a pole never has to cross a text. In the first coin and in every result they are full sentences on a wide screen. In the other coins, and on phones, they are two or three words. When a screen is too low for all of them, the ones told first leave.
 
-**The rival** has one line, always under the amount: its square, its money, and one of five states. It is watching, it warned and stays out, it bought with you, it is selling, it has sold.
+**The rival** has a fixed place: its square, its money, one of six states and one reason. It is watching, it warned and stays out, it bought with you, it stopped watching without a warning, it is selling, it has sold. The reason is how suspicious it is now or, once it warned, how many times the usual was traded.
 
 Texts that are read while something moves have at most thirteen words. The names of the trade stay in "How it works".
 
@@ -66,19 +76,20 @@ The result gives the two minutes 70% of the width and the thirteen that follow t
 | Width of the figure | Shows the size of the gain | A spring without bounce, about 260 ms, that can change target at any time |
 | Colour of the screen | Shows how far from calm you are | The same spring and the same clock |
 | The title and the line on arrival | Teach what the scam is, and that letters can stretch with the price | The opening scam goes by once, with a pause at each caption. Any touch ends it |
+| The ink in the square, and its stamp | Show how close the detector is to warning, and the instant in which it does | The level follows each second. The stamp lands in 0.3 s, once |
 | The replay in the result | Names every moment of the round just played | It travels to each caption and waits there to be read |
 
 The spring is `web/src/glide.ts`, a few lines of our own. The first version used a small library, `ola`, which breaks if the clock of the browser goes back. A critically damped spring has an exact formula, so it gives the same answer at 30 or 144 frames per second.
 
-**Reduced motion:** width and colour jump to their value, and the opening and the replay are shown finished, with all their captions. During the round the chart still advances, because it is the content.
+**Reduced motion:** width, colour and the ink of the square jump to their value, the stamp does not land, and the opening and the replay are shown finished, with all their captions. During the round the chart still advances, because it is the content.
 
 ## States
 
 Opening, start, buying, live, selling, sold and waiting, result, total, how it works, loading, and rounds unavailable. A result says one of four things about the coin (a scam, a scam the detector missed, a rise of its own, a false alarm) and who won; and for the detector: never bought, sold, held. Gains and losses are told by the figure and the words, never by colour alone.
 
-Each state is checked on nine screens, from 1440 by 900 to 320 by 568 and three phones lying down, in both languages, and again with letters twice as large. `npm run e2e` fails if a word is cut or cannot be reached.
+Each state is checked on ten screens, from 1440 by 900 to 320 by 568 and three phones lying down, in both languages, and again with letters twice as large. `npm run e2e` fails if a word is cut or cannot be reached.
 
-The line of the chart never gets less than 60 pixels. When there is no room for the captions it keeps its marks, and the words above say the same.
+The line of the chart never gets less than 60 pixels. When there is no room for the captions, whoever was told first leaves first, the line keeps its marks, and the words above say the same.
 
 ## References
 

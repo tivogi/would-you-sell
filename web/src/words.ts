@@ -1,6 +1,6 @@
 /** Every word on the page, in both languages. */
 import { total, winner, type Doing, type Outcome } from './game.ts'
-import { STAKE, type Round } from './rounds.ts'
+import { SECOND, STAKE, mostSuspicion, type Document, type Round } from './rounds.ts'
 
 export type Language = 'es' | 'en'
 
@@ -23,8 +23,10 @@ const es = {
     'Compran todos juntos y el precio salta.',
     'Los que lo organizaron les venden a los que llegan tarde. Y cae.',
   ],
+  spotted: (s: number) => `El detector la marca acá, a los ${s} segundos.`,
   task: 'Te toca llegar tarde con $100. Vendé antes de que caiga.',
-  rival: 'Jugás contra un detector: avisa cuando una suba parece armada.',
+  rival: 'Jugás contra un detector: un modelo que aprendió de estafas reales.',
+  purpose: 'Si una suba parece armada, avisa para que no entres.',
   real: 'Son cinco monedas reales, a la velocidad que tuvieron. No todas son estafas.',
   about: 'Cómo funciona',
   language: 'Idioma',
@@ -45,11 +47,18 @@ const es = {
   left: (t: string) => `Quedan ${t}.`,
   does: {
     watching: 'Está mirando la suba.',
-    out: 'Avisó: parece armada. No compra.',
+    out: 'Avisó y no compra.',
     in: 'Compró con vos. Todavía no avisó.',
-    selling: 'Avisó: parece armada. Está vendiendo.',
-    sold: 'Avisó: parece armada. Ya vendió.',
+    kept: 'La miró un minuto y no avisó. No la vende.',
+    selling: 'Avisó y está vendiendo.',
+    sold: 'Avisó y vendió.',
   } satisfies Record<Doing, string>,
+  waking: 'La suba recién empieza.',
+  stamp: ['Parece', 'armada'],
+  level: (score: number, from: number) => `Sospecha ${score} de 100. Avisa desde ${from}.`,
+  most: (score: number, from: number) => `Llegó a sospechar ${score} de 100. Avisa desde ${from}.`,
+  because: (times: string) => `Se operó ${times} veces lo habitual.`,
+  alarm: { long: 'El detector avisa desde esta línea', short: 'Alarma' },
   pressed: (at: string) => `Apretaste a ${at}. La orden tarda un segundo.`,
   second: (from: string, to: string) => `Apretaste a ${from} y cobraste ${to}: la orden tardó un segundo.`,
   kept: 'Te llevaste',
@@ -118,10 +127,13 @@ const es = {
     scam: (coin: string, date: string) => `${coin}, ${date}: un grupo de Telegram mandó a comprarla.`,
     cheaper: (share: string) => `En la hora anterior alguien ya compraba, ${share} más barato que vos.`,
     more: (times: string) => `En la hora anterior alguien ya compraba ${times} veces lo habitual.`,
-    odds: (losing: number) => `En ${losing} de cada 100 estafas, llegar tarde y esperar pierde plata.`,
     alone: (coin: string, date: string) => `${coin}, ${date}: nadie registró un anuncio.`,
-    quiet: 'Subir rápido no alcanza. Al detector no le pareció armada.',
-    wrong: 'Se parecía a una estafa, y el detector avisó de más.',
+    caught: (when: string, times: string) => `El detector avisó ${when}: en cinco segundos se operó ${times} veces lo habitual.`,
+    wrong: (when: string, times: string) => `El detector se equivocó: avisó ${when}, porque se operó ${times} veces lo habitual.`,
+    quiet: (score: number, from: number) => `Al detector no le pareció armada: llegó a sospechar ${score} de 100 y avisa desde ${from}.`,
+    missed: (score: number, from: number) => `Al detector se le escapó: llegó a sospechar ${score} de 100 y avisa desde ${from}.`,
+    after: (s: number) => (s === 1 ? 'al primer segundo' : `a los ${s} s`),
+    ahead: 'antes de esta suba',
   },
   sum: (put: string, got: string) => `Pusiste ${put} y te llevaste ${got}.`,
   beat: 'Le ganaste al detector.',
@@ -141,8 +153,11 @@ const es = {
   ],
   measured: (losing: number, pumps: number) =>
     `Medimos ${pumps} estafas reales. En ${losing} de cada 100, el que compró cinco segundos tarde y esperó quince minutos perdió plata.`,
+  purposeTitle: 'Para qué sirve el detector',
+  heeded: (warned: number, of: number, losing: number) =>
+    `Para no entrar. En estas ${of} avisó en ${warned}${losing ? `, y en ${losing} de esas quien esperó quince minutos perdió plata` : ''}.`,
   why: (caught: number, wait: number) =>
-    `Por eso importa un detector: para una persona, cinco segundos ya es tarde. De las estafas que nunca había visto y subieron 5% o más, avisó en ${caught} de cada 100, la mitad en ${wait} s o menos.`,
+    `Para una persona, cinco segundos ya es tarde. De las estafas que nunca había visto y subieron 5% o más, avisó en ${caught} de cada 100, la mitad en ${wait} s o menos.`,
   limits: 'No sabe cuándo conviene vender ni promete ganancias. Reconoce cómo empieza una estafa, y a veces avisa de más.',
   share: 'Compartir mi resultado',
   sent: {
@@ -160,9 +175,10 @@ const es = {
   aboutText: {
     detector: {
       title: 'Qué hace el detector',
-      text: (caught: string, wait: number, wrong: string) => [
+      text: (caught: string, wait: number, wrong: string, from: number) => [
         'Cuando una moneda sube de golpe, la mira segundo a segundo durante un minuto: cuánto sube, cuánto se compra y cuántas operaciones hay, comparado con el día anterior. No sabe el nombre, la fecha ni lo que viene.',
-        'Aprendió de casos anteriores, estafas y subas comunes. Contesta una sola pregunta: ¿esta suba parece armada? Si se parece lo suficiente a las estafas que conoce, avisa. No predice el pico ni cuándo conviene vender.',
+        'Es un modelo de machine learning. Aprendió de casos anteriores, estafas y subas comunes, y contesta una sola pregunta: ¿esta suba parece armada? No predice el pico ni cuándo conviene vender.',
+        `El cuadrado se llena con su sospecha, de 0 a 100, y las barras bajo el precio la muestran segundo a segundo. Es un puntaje, no una probabilidad. Desde ${from} avisa, y el cuadrado queda sellado: parece armada.`,
         'Su plata sale de ahí. Si avisa antes de que entre tu compra, no compra y se queda con $100. Si avisa después, vende, y su orden tarda un segundo como la tuya. Si no avisa, se queda con la moneda y cobra lo que vale a los quince minutos.',
         `En fechas que nunca había visto avisó en ${caught} de las estafas que subieron 5% o más, la mitad en ${wait} s o menos, y se equivocó ${wrong} veces por cada 100 días de una moneda. El umbral de la alarma es uno solo y se fijó con fechas anteriores a octubre de 2020.`,
       ],
@@ -204,8 +220,10 @@ const en: typeof es = {
     'They all buy together and the price jumps.',
     'The organisers sell to whoever arrives late. And it falls.',
   ],
+  spotted: (s) => `The detector flags it here, after ${s} seconds.`,
   task: 'You are the one who arrives late, with $100. Sell before it falls.',
-  rival: 'You play against a detector: it warns when a rise looks staged.',
+  rival: 'You play against a detector: a model that learned from real scams.',
+  purpose: 'If a rise looks staged, it warns you to stay out.',
   real: 'Five real coins, at the speed they had. Not all of them are scams.',
   about: 'How it works',
   language: 'Language',
@@ -226,11 +244,18 @@ const en: typeof es = {
   left: (t) => `${t} left.`,
   does: {
     watching: 'It is watching the rise.',
-    out: 'It warned: looks staged. Not buying.',
+    out: 'It warned and stays out.',
     in: 'It bought with you. No warning yet.',
-    selling: 'It warned: looks staged. Selling.',
-    sold: 'It warned: looks staged. Sold.',
+    kept: 'It watched for a minute and gave no warning. It keeps it.',
+    selling: 'It warned and is selling.',
+    sold: 'It warned and sold.',
   },
+  waking: 'The rise has only just begun.',
+  stamp: ['Looks', 'staged'],
+  level: (score, from) => `Suspicion ${score} of 100. It warns from ${from}.`,
+  most: (score, from) => `Its suspicion got to ${score} of 100. It warns from ${from}.`,
+  because: (times) => `${times} times the usual changed hands.`,
+  alarm: { long: 'The detector warns from this line', short: 'Alarm' },
   pressed: (at) => `You pressed at ${at}. The order takes one second.`,
   second: (from, to) => `You pressed at ${from} and got ${to}: the order took one second.`,
   kept: 'You took home',
@@ -299,10 +324,13 @@ const en: typeof es = {
     scam: (coin, date) => `${coin}, ${date}: a Telegram group told its members to buy it.`,
     cheaper: (share) => `In the hour before, somebody was already buying, ${share} cheaper than you.`,
     more: (times) => `In the hour before, somebody was already buying ${times} times the usual.`,
-    odds: (losing) => `In ${losing} of every 100 scams, arriving late and waiting loses money.`,
     alone: (coin, date) => `${coin}, ${date}: nobody recorded an announcement.`,
-    quiet: 'Rising fast is not enough. It did not look staged to the detector.',
-    wrong: 'It looked like a scam, and the detector warned for nothing.',
+    caught: (when, times) => `The detector warned ${when}: in five seconds, ${times} times the usual changed hands.`,
+    wrong: (when, times) => `The detector was wrong: it warned ${when}, because ${times} times the usual changed hands.`,
+    quiet: (score, from) => `It did not look staged to the detector: its suspicion got to ${score} of 100, and it warns from ${from}.`,
+    missed: (score, from) => `The detector missed it: its suspicion got to ${score} of 100, and it warns from ${from}.`,
+    after: (s) => `after ${s} s`,
+    ahead: 'before this rise',
   },
   sum: (put, got) => `You put in ${put} and took home ${got}.`,
   beat: 'You beat the detector.',
@@ -322,8 +350,11 @@ const en: typeof es = {
   ],
   measured: (losing, pumps) =>
     `We measured ${pumps} real scams. In ${losing} of every 100, whoever bought five seconds late and waited fifteen minutes lost money.`,
+  purposeTitle: 'What the detector is for',
+  heeded: (warned, of, losing) =>
+    `To stay out. It warned about ${warned} of these ${of}${losing ? `, and in ${losing} of those, whoever waited fifteen minutes lost money` : ''}.`,
   why: (caught, wait) =>
-    `That is why a detector matters: for a person, five seconds is already late. Of the scams it had never seen that rose 5% or more, it warned about ${caught} in every 100, half of them within ${wait} s.`,
+    `For a person, five seconds is already late. Of the scams it had never seen that rose 5% or more, it warned about ${caught} in every 100, half of them within ${wait} s.`,
   limits: 'It does not know when to sell and promises no profit. It recognises how a scam begins, and sometimes it warns for nothing.',
   share: 'Share my result',
   sent: {
@@ -341,9 +372,10 @@ const en: typeof es = {
   aboutText: {
     detector: {
       title: 'What the detector does',
-      text: (caught, wait, wrong) => [
+      text: (caught, wait, wrong, from) => [
         'When a coin shoots up, it watches it second by second for one minute: how much it rises, how much is bought and how many trades there are, against the day before. It does not know the name, the date or what comes next.',
-        'It learned from earlier cases, scams and ordinary rises. It answers a single question: does this rise look staged? If it is close enough to the scams it knows, it warns. It does not predict the top, nor when to sell.',
+        'It is a machine learning model. It learned from earlier cases, scams and ordinary rises, and it answers a single question: does this rise look staged? It does not predict the top, nor when to sell.',
+        `The square fills with its suspicion, from 0 to 100, and the bars under the price show it second by second. It is a score, not a probability. From ${from} on it warns, and the square is stamped: looks staged.`,
         'Its money comes from that. If it warns before your purchase goes through, it does not buy and keeps $100. If it warns afterwards, it sells, and its order takes one second like yours. If it never warns, it keeps the coin and gets what it is worth after fifteen minutes.',
         `On dates it had never seen, it warned about ${caught} of the scams that rose 5% or more, half of them within ${wait} s, and was wrong ${wrong} times per 100 days of one coin. The threshold of the alarm is a single one, set with dates before October 2020.`,
       ],
@@ -397,12 +429,24 @@ export function summary(outcomes: Outcome[], l: Language): string {
   return `${w.sum(money(outcomes.length * STAKE, l), money(you, l))} ${gap === 0 ? w.even : gap > 0 ? w.beat : w.beaten}`
 }
 
-/** What there is to know about this coin, in lines short enough to be read in a video. */
-export function facts(r: Round, losing: number, l: Language): string[] {
+/** How many times the usual, without figures that nobody reads. */
+export const times = (n: number, l: Language) => (n < 1000 ? Math.round(n) : Math.round(n / 100) * 100).toLocaleString(place[l])
+/** A score as it is read: from 0 to 100. The line is rounded up, so that no score under it looks like an alarm. */
+export const hundred = (score: number) => Math.floor(score * 100)
+export const line = (threshold: number) => Math.ceil(threshold * 100)
+
+/** What there is to know about this coin: what it was, what the detector saw, and who was already in. */
+export function facts(r: Round, doc: Document, l: Language): string[] {
   const f = WORDS[l].facts
   const date = day(r.boughtAt, l)
-  if (r.kind === 'ordinary') return [f.alone(r.coin, date), r.detector.action === 'held' ? f.quiet : f.wrong]
-  const times = Math.round(r.before?.timesUsual ?? 0)
-  const early = !r.before || times < 2 ? [] : r.before.price < 0.95 ? [f.cheaper(percent(1 - r.before.price))] : [f.more(times.toLocaleString(place[l]))]
-  return [f.scam(r.coin, date), ...early, f.odds(Math.round(losing * 100))]
+  const d = r.detector
+  const pump = r.kind === 'pump'
+  const seen = () => {
+    if (d.action === 'held') return (pump ? f.missed : f.quiet)(hundred(mostSuspicion(r)), line(doc.facts.detector.threshold))
+    const late = d.index + doc.waitSteps
+    return (pump ? f.caught : f.wrong)(late < 0 ? f.ahead : f.after(Math.round(late / SECOND)), times(d.timesUsual, l))
+  }
+  const usual = Math.round(r.before?.timesUsual ?? 0)
+  const early = !r.before || usual < 2 ? [] : r.before.price < 0.95 ? [f.cheaper(percent(1 - r.before.price))] : [f.more(usual.toLocaleString(place[l]))]
+  return [(pump ? f.scam : f.alone)(r.coin, date), seen(), ...early]
 }

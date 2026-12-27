@@ -5,7 +5,8 @@ from pathlib import Path
 
 from wys.prose import markdown
 
-DOCS = Path(__file__).resolve().parents[2] / "docs"
+ROOT = Path(__file__).resolve().parents[2]
+DOCS = ROOT / "docs"
 RESULT = json.loads((DOCS / "evaluation.json").read_text("utf-8"))
 
 
@@ -43,3 +44,21 @@ def test_the_readme_quotes_what_was_measured():
         )
     late = {row["delay"]: f"{row['losing']:.0%}" for row in second["seconds"]["rows"]}
     assert f"in {late[5]} of" in readme and f"it is {late[0]}" in readme
+
+
+def test_the_alarm_of_every_round_is_where_its_scores_cross_the_threshold():
+    """What the page draws and what the detector did come from the same numbers."""
+    document = json.loads((ROOT / "web" / "public" / "rounds.json").read_text("utf-8"))
+    threshold = document["facts"]["detector"]["threshold"]
+    for r in [document["opening"], *document["rounds"]]:
+        detector = r["detector"]
+        over = [
+            w["at"] + i * 4
+            for w in detector["watched"]
+            for i, score in enumerate(w["scores"])
+            if score >= threshold
+        ]
+        if detector["action"] == "held":
+            assert not over, r["id"]
+        elif detector["index"] > -60:  # an older alarm rang before the picture begins
+            assert over[0] == detector["index"], r["id"]

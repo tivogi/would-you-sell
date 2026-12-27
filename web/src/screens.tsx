@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { neverSelling, rival, total, type Outcome, type State } from './game.ts'
-import { STAKE, detectorSale, later, type Document, type Round } from './rounds.ts'
+import { useState, type CSSProperties } from 'react'
+import { neverSelling, rang, rival, total, type Outcome, type State } from './game.ts'
+import { STAKE, detectorSale, later, mostSuspicion, suspicion, type Document, type Round } from './rounds.ts'
 import { share, type Sent } from './share.ts'
 import { Headline, Money } from './Stretch.tsx'
-import { clock, facts, money, summary, verdict, type Language, type Words } from './words.ts'
+import { clock, facts, hundred, line, money, summary, times, verdict, type Language, type Words } from './words.ts'
 import type { Mark } from './stage.ts'
 
 interface Shared { doc: Document; language: Language; w: Words }
@@ -21,20 +21,37 @@ export function Start({ w, price, told, onTold, onAbout }: Shared & {
       <ol className="unseen beats">{w.beats.map((b) => <li key={b}>{b}</li>)}</ol>
       <div className={told ? 'lead' : 'unseen'} onFocus={onTold}>
         <p>{w.task}</p>
-        <p><Sign mark="detector" /> {w.rival}</p>
+        <p><Sign mark="detector" /> {w.rival} {w.purpose}</p>
         <p className="past">{w.real} <button className="link" onClick={onAbout}>{w.about}</button></p>
       </div>
     </>
   )
 }
 
-/** The other player, always in the same place: what it has and what it is doing. */
+/**
+ * The other player, always in the same place. Its square fills with what it suspects, and is
+ * stamped for good when it raises the alarm. The words under it say the same.
+ */
 function Rival({ doc, language, w, state, round }: Playing) {
   const { does, has } = rival(round, state.at, doc.delaySteps)
+  const { threshold } = doc.facts.detector
+  const { detector } = round
+  const alarm = rang(does)
+  const now = suspicion(round, state.at)
+  const most = mostSuspicion(round, state.at)
+  const from = line(threshold)
+  const why = alarm && detector.action !== 'held' ? w.because(times(detector.timesUsual, language))
+    : does === 'kept' ? w.most(hundred(most), from)
+    : now === null ? w.waking : w.level(hundred(now), from)
   return (
-    <p className="rival" data-does={does}>
-      <span><Sign mark="detector" /> {w.detector} <b>{money(has * STAKE, language)}</b></span> {w.does[does]}
-    </p>
+    <section className="rival" data-does={does} data-rang={alarm || undefined}>
+      <h2><Sign mark="detector" /> {w.detector} <b>{money(has * STAKE, language)}</b></h2>
+      <div className="eye" style={{ '--level': alarm ? 1 : does === 'kept' ? most : now ?? 0, '--line': threshold } as CSSProperties}>
+        {alarm && <b>{w.stamp.map((word) => <span key={word}>{word} </span>)}</b>}
+      </div>
+      <p>{w.does[does]}</p>
+      <p className="why">{why}</p>
+    </section>
   )
 }
 
@@ -43,11 +60,11 @@ export function Buying(props: Playing) {
   const { doc, language, w, state, price } = props
   const left = Math.max(1, Math.ceil((-state.at * doc.stepMs) / 1000))
   return (
-    <>
+    <div className="duel">
       <h1 className="line">{w.rising} <span>{w.arrives(left)}</span></h1>
       <div className="stake"><Money price={price} language={language} /></div>
       <Rival {...props} />
-    </>
+    </div>
   )
 }
 
@@ -55,7 +72,7 @@ export function Live(props: Playing) {
   const { doc, language, w, state, round, price } = props
   const left = Math.ceil(((round.price.length - 1 - state.at) * doc.stepMs) / 1000)
   return (
-    <>
+    <div className="duel">
       <h1 className="line">
         {state.phase === 'selling'
           ? w.pressed(money(round.price[state.pressed!]! * STAKE, language))
@@ -63,7 +80,7 @@ export function Live(props: Playing) {
       </h1>
       <div className="stake"><Money price={price} language={language} /></div>
       <Rival {...props} />
-    </>
+    </div>
   )
 }
 
@@ -72,14 +89,14 @@ export function After(props: Playing) {
   const pressed = round.price[state.pressed!]! * STAKE
   const got = round.price[state.sold!]!
   return (
-    <>
+    <div className="duel">
       <h1 className="line">{w.second(money(pressed, language), money(got * STAKE, language))}</h1>
       <dl className="pair">
         <div><dt>{w.kept}</dt><dd><Money price={got} language={language} /></dd></div>
         <div className="ghost" aria-hidden="true"><dt>{w.waited}</dt><dd><Money price={price} language={language} /></dd></div>
       </dl>
       <Rival {...props} />
-    </>
+    </div>
   )
 }
 
@@ -98,7 +115,7 @@ export function Result({ doc, language, w, outcome }: Shared & { outcome: Outcom
           ? <Amount mark="peak" name={w.peak} price={top} language={language} note={w.did.top(at(round.price.indexOf(top)))} />
           : <Amount name={w.never} price={later(round)} language={language} note={w.did.waited} />}
       </dl>
-      <ul className="story">{facts(round, doc.facts.late.losing, language).map((f) => <li key={f}>{f}</li>)}</ul>
+      <ul className="story">{facts(round, doc, language).map((f) => <li key={f}>{f}</li>)}</ul>
     </>
   )
 }
@@ -133,10 +150,12 @@ export function Total({ doc, language, w, outcomes, onAbout }: Shared & { outcom
   const stake = put * STAKE
   const say = (v: number) => money(v * STAKE, language)
   const stayed = outcomes.filter((o) => o.round.detector.action === 'skipped').length
+  const warned = outcomes.filter((o) => o.round.detector.action !== 'held')
+  const worse = warned.filter((o) => later(o.round) < 1).length
   const held = outcomes.filter((o) => o.sold === null).length
   const { losing, pumps } = doc.facts.late
   const { caught, wait } = doc.facts.detector
-  const hundred = (share: number) => Math.round(share * 100)
+  const of100 = (share: number) => Math.round(share * 100)
   return (
     <>
       <h1 className="line">{summary(outcomes, language)}</h1>
@@ -148,7 +167,9 @@ export function Total({ doc, language, w, outcomes, onAbout }: Shared & { outcom
       <div className="ending">
         <section className="lesson">
           <h2>{w.lessonTitle}</h2>
-          {[...w.lesson, w.measured(hundred(losing), pumps), w.why(hundred(caught), wait), w.limits].map((p) => <p key={p}>{p}</p>)}
+          {[...w.lesson, w.measured(of100(losing), pumps)].map((p) => <p key={p}>{p}</p>)}
+          <h2>{w.purposeTitle}</h2>
+          {[w.heeded(warned.length, put, worse), w.why(of100(caught), wait), w.limits].map((p) => <p key={p}>{p}</p>)}
           <button className="link" onClick={onAbout}>{w.about}</button>
         </section>
         <section className="coins">

@@ -6,11 +6,13 @@ You are the one who arrives late, with $100, and you choose when to sell. Your r
 
 ![A visit to the game: a scam explained on its own line, a real case from August 2021 played by somebody who sells in time, and the same case replayed with every moment named](docs/img/round.gif)
 
-*NAS, 22 August 2021, at the speed it had. The detector warned one second after the rise began. The player bought five seconds late and sold in time.*
+*NAS, 22 August 2021, at the speed it had. The detector warned one second after the rise began, and its square was stamped. The player bought five seconds late and sold in time.*
 
 ## What the detector does
 
 It answers one question: **does this rise look staged?** When a coin shoots up, it watches it every second for one minute, comparing the price, the purchases and the number of trades with the day before. It does not know the name of the coin, the date or what comes next. If the rise looks enough like the scams it studied, it warns.
+
+You can watch it think. A square next to your money fills with its suspicion and is stamped "Looks staged" when it warns. Under the price, one bar per second shows the same score against the line from which it warns, so you see where it detected the scam, when, and how sure it was. The score goes from 0 to 100 and is not a probability.
 
 It does not predict the top, nor the best moment to sell. Its money in the game follows from the warning:
 

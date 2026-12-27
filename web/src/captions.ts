@@ -12,15 +12,23 @@ export interface Caption {
   /** For a wide screen, and for a narrow one or somebody who already knows. */
   long: string
   short: string
+  /** Told only from this step on, when it is not the one it points at. Its place is kept meanwhile. */
+  from?: number
 }
 
 const seconds = (steps: number, doc: Document) => Math.round((steps * doc.stepMs) / 1000)
 
-/** The three beats of the opening, tied to the rise that plays behind the title. */
+const topOf = (r: Round) => r.price.indexOf(Math.max(...r.price))
+
+/** The three beats of the opening, tied to the rise that plays behind the title. Once it is over, where the detector saw it. */
 export function beats(doc: Document, w: Words): Caption[] {
-  const { price } = doc.opening
-  const top = price.indexOf(Math.max(...price))
-  return [-2 * doc.waitSteps, 0, top].map((at, i) => ({ at, long: w.beats[i]!, short: w.beats[i]! }))
+  const { detector, price } = doc.opening
+  const out: Caption[] = [-2 * doc.waitSteps, 0, topOf(doc.opening)].map((at, i) => ({ at, long: w.beats[i]!, short: w.beats[i]! }))
+  if (detector.action !== 'held') {
+    const text = w.spotted(seconds(detector.index + doc.waitSteps, doc))
+    out.push({ at: detector.index, long: text, short: text, from: price.length - 1 })
+  }
+  return out.sort((a, b) => a.at - b.at)
 }
 
 /** The moments of a round in the order they happened. `whole` adds what is only known at the end. */
@@ -39,7 +47,10 @@ export function moments(r: Round, doc: Document, w: Words, l: Language, sold: nu
   }
   add(0, 'bought', String(seconds(doc.waitSteps, doc)))
   const sale = detectorSale(r, doc.delaySteps)
-  if (sale !== null) add(sale, 'detectorSold', say(r.price[sale]!))
+  if (r.detector.action === 'sold') {
+    add(r.detector.index, 'detectorSold', say(r.price[sale!]!))
+    if (!whole) out.at(-1)!.from = sale! // nobody knows the amount before the sale goes through
+  }
   if (sold !== null) add(sold, 'sold', say(r.price[sold]!))
   if (whole) {
     const top = Math.max(...r.price)
@@ -65,15 +76,14 @@ export function tour(from: number, stops: Stop[], ms: number): number {
   return from
 }
 
-/** The opening goes by in about eight seconds: calm, jump, fall. */
-export function openingAt(doc: Document, w: Words, ms: number): number {
-  const top = beats(doc, w)[2]!.at
-  return tour(-doc.opening.climb.length, [
-    { at: -doc.waitSteps, go: 1100, stay: 1700 },
-    { at: top, go: 3200, stay: 1100 },
-    { at: doc.opening.price.length - 1, go: 1700, stay: 0 },
-  ], ms)
-}
+/** The opening goes by in about nine seconds: calm, jump, fall, and where the detector saw it. */
+const opening = (doc: Document): Stop[] => [
+  { at: -doc.waitSteps, go: 900, stay: 1600 },
+  { at: topOf(doc.opening), go: 2700, stay: 1000 },
+  { at: doc.opening.price.length - 1, go: 1300, stay: 1600 },
+]
+export const openingAt = (doc: Document, ms: number) => tour(-doc.opening.climb.length, opening(doc), ms)
+export const openingOver = (doc: Document, ms: number) => ms >= opening(doc).reduce((sum, s) => sum + s.go + s.stay, 0)
 
 /** The round again, stopping at every moment that has a caption. */
 export function replayAt(r: Round, marks: Caption[], ms: number): number {

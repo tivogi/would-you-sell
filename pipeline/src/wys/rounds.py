@@ -1,5 +1,6 @@
 """Builds the rounds people play. Pure functions: trades in, plain values out."""
 
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -41,6 +42,10 @@ class Round:
     price: np.ndarray
     rest: np.ndarray  # from the end of the two minutes to fifteen minutes after buying
     before: Before | None
+    watched: list[tuple[int, list[float]]]  # step in which each stretch begins, one score a second
+    times_usual: (
+        float | None
+    )  # value traded in the five seconds before the alarm, against the usual
 
     @property
     def bought_ms(self) -> int:
@@ -74,7 +79,10 @@ class Round:
         if self.alert_index is None:
             detector = {"action": "held"}
         else:
-            detector = {"action": "skipped" if self.skipped else "sold", "index": self.alert_index}
+            action = "skipped" if self.skipped else "sold"
+            index, times = self.alert_index, self.times_usual
+            detector = {"action": action, "index": index, "timesUsual": times}
+        detector["watched"] = [{"at": at, "scores": scores} for at, scores in self.watched]
         before = self.before and {
             "timesUsual": round(self.before.times_usual, 1),
             "price": round(self.before.price, 3),
@@ -100,8 +108,13 @@ def build_round(
     *,
     announced_ms: int | None = None,
     alarm_ms: int | None = None,
+    watched: Sequence[tuple[int, list[float]]] = (),
+    times_usual: float | None = None,
 ) -> Round:
-    """`opened_ms` is when the rise began. `alarm_ms`, when the detector knew, or None if never."""
+    """`opened_ms` is when the rise began. `alarm_ms`, when the detector knew, or None if never.
+
+    `watched` says how suspicious the detector was, one score a second from each moment on.
+    """
     bought = opened_ms + BUY_DELAY * SECOND
     shown = opened_ms - BEFORE * SECOND
     around = make_bars(trades, shown, bought + (LATER + 1) * SECOND, STEP_MS).price
@@ -125,7 +138,20 @@ def build_round(
         price[:STEPS],
         price[STEPS + every : LATER * SECOND // STEP_MS + 1 : every],
         None if announced_ms is None else hour_before(trades, opened_ms, paid),
+        list(_on_screen(watched, bought, shown)),
+        None if index is None else times_usual,
     )
+
+
+def _on_screen(
+    watched: Sequence[tuple[int, list[float]]], bought: int, shown: int
+) -> Iterator[tuple[int, list[float]]]:
+    """The seconds that the round shows. A second is painted once it is over."""
+    for start, scores in watched:
+        first = max(0, (shown - start) // SECOND + 1)
+        last = (bought + STEPS * STEP_MS - start - 1) // SECOND + 1
+        if scores[first:last]:
+            yield (start + first * SECOND - bought) // STEP_MS, scores[first:last]
 
 
 def hour_before(trades: Trades, opened_ms: int, paid: float) -> Before | None:

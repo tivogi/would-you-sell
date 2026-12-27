@@ -52,6 +52,7 @@ await Promise.all(sizes.map(async (size) => {
   await run(2500)
   await shot('0start')
   for (let i = 0; i < 9; i++) await run(1000)
+  await page.waitForTimeout(400) // the words wait for the chart, on the clock of the browser
   await shot('0start-rest')
   await round(24, 'a')
   await round(5)

@@ -57,7 +57,7 @@ Python runs once, on a developer machine. The site is static: one HTML page, one
 | `report.py`, `prose.py`, `charts.py` | The report, its words and its figures, from `evaluation.json` alone | Measure |
 | `detector.py` | The fixed rule, kept as a baseline | Know which coin it is |
 | `late.py` | What $1 becomes for buyers 0 to 20 seconds late | Use the detector |
-| `alarms.py` | When the detector rings in each round | Use a model that saw that week or later |
+| `alarms.py` | What the detector thinks in each second of a round, when it rings and what it saw then | Use a model that saw that week or later |
 | `choose.py` | Picks the rounds by rule | Accept a coin by name |
 | `rounds.py` | The climb, the two minutes, what followed, and both results of a round | Read or write files |
 | `cli.py` | Wires the parts | Contain rules |
@@ -83,7 +83,7 @@ In the browser:
 - **Three whole months.** Every pair against bitcoin in March, June and July 2021, to see how many alarms are true when nothing is chosen. They are the month with most pumps, an ordinary one and the quietest.
 - **Rounds.** Picked by a rule, not by hand. Pumps come from the quarter that moved most, spread from the worst to the best result for somebody who never sells. Ordinary rounds are the strongest rises at the moment of buying. One that starts within five minutes of a round hour or half hour is left out, because that is how groups work. See [ADR 0007](adr/0007-rounds-by-rule.md).
 
-The contract is `contracts/rounds.schema.json`. Prices are relative to what you paid, so every round starts at 1. The moment of the alarm is counted in steps from your purchase, so it is negative when the detector warned first.
+The contract is `contracts/rounds.schema.json`. Prices are relative to what you paid, so every round starts at 1. The moment of the alarm is counted in steps from your purchase, so it is negative when the detector warned first. Each round also carries one score per watched second, known only once that second is over, and `facts` carries the threshold. The page draws the alarm and the scores separately, and two tests, one on each side, check that they agree.
 
 ## Rules of the round
 
@@ -135,7 +135,7 @@ No accounts, cookies, analytics or user input beyond clicks. No secrets are need
 - **Choice of rounds.** The same cases give the same rounds, in the same order, whatever order they arrive in.
 - **Game.** Selling pays the price one second later, two quick taps do not buy and sell, a key held down does not play alone, a sleeping tab resumes where it was.
 - **Captions.** On every published round, no text covers another and no pole crosses one on screens of 390 pixels or more. What is read while something moves is short and has no jargon.
-- **Browser.** A whole game adds up to the published prices, the keyboard is enough, a reload keeps the coins already played, the detector can be followed, axe finds nothing wrong in either language, nothing overflows on nine screens or with letters twice as large in either language, and a missing file ends in a way out.
+- **Browser.** A whole game adds up to the published prices, the keyboard is enough, a reload keeps the coins already played, the detector can be followed, axe finds nothing wrong in either language, nothing overflows on ten screens or with letters twice as large in either language, and a missing file ends in a way out.
 
 ## Known limits
 

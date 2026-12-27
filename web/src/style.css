@@ -65,10 +65,27 @@ header [aria-pressed='true'] { text-decoration: underline; text-decoration-thick
 .line { font-size: clamp(1.2rem, 2vw, 1.75rem); line-height: 1.25; letter-spacing: -.01em; }
 .line span { font-weight: 500; }
 .stake { margin-top: clamp(.6rem, 2vh, 1.4rem); font-size: min(39vh, 34vw); }
-.rival { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .9em; margin-top: .8rem; font-size: clamp(1.1rem, 1.6vw, 1.5rem); font-weight: 600; }
-.rival span { font-weight: 700; white-space: nowrap; }
-.rival b { margin-left: .25em; font: 800 1.2em/1 var(--price); font-stretch: 100%; font-variant-numeric: tabular-nums; }
+
+/* You against the detector: your money on the left, and its square on the right. */
+.duel { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: 0 clamp(1.5rem, 4vw, 4rem); --eye: clamp(11rem, min(27vh, 20vw), 19rem); }
+.duel > .line { grid-column: 1; }
+.duel > .rival { grid-column: 2; grid-row: 1 / span 2; }
+/* As wide as its square or its heading, whichever is wider. The amount keeps its room, so nothing jumps from $99 to $100. */
+.rival { width: min-content; min-width: var(--eye); font-size: clamp(1.05rem, 1.25vw, 1.25rem); line-height: 1.25; }
+.rival h2 { font-size: clamp(1.2rem, 2vw, 1.75rem); line-height: 1.25; letter-spacing: -.01em; white-space: nowrap; }
+.rival h2 b { display: inline-block; min-width: 4.3ch; margin-left: .2em; font: 800 1em/1 var(--price); font-stretch: 100%; font-variant-numeric: tabular-nums; }
+.rival p { margin-top: .5rem; font-weight: 700; text-wrap: balance; }
+.rival .why { margin-top: .15rem; min-height: 2.5em; font-weight: 500; }
 .rival .sign, .lead .sign { vertical-align: -.06em; margin-right: .12em; }
+.eye { position: relative; width: var(--eye); aspect-ratio: 1; margin-top: .5rem; border: 4px solid var(--ink); }
+.eye::before { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--level) * 100%); background: var(--ink); transition: height .24s linear; }
+/* The alarm: whatever rises over this line looks staged. */
+.eye::after { content: ''; position: absolute; left: -.7rem; right: -.7rem; bottom: calc(var(--line) * 100% - 2px); border-top: 4px dotted var(--ink); }
+.eye b { position: absolute; inset: 0; display: grid; align-content: center; justify-content: center; color: var(--ice); font: 800 calc(var(--eye) * .25) / .98 var(--price); font-stretch: 72%; letter-spacing: -.02em; }
+[data-rang] .eye::before { transition: none; }
+[data-rang] .eye { background: var(--ink); animation: stamp .3s cubic-bezier(.2, .9, .3, 1); }
+[data-rang] .eye::after { display: none; }
+@keyframes stamp { from { transform: scale(1.35) rotate(-5deg); } 60% { transform: scale(.96); } }
 
 dl, dd { margin: 0; }
 dt { display: flex; align-items: center; gap: .45em; font-weight: 700; }
@@ -94,6 +111,7 @@ dt { display: flex; align-items: center; gap: .45em; font-weight: 700; }
 .ending { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 2.2rem clamp(2rem, 5vw, 5rem); margin-top: clamp(1.4rem, 4vh, 2.6rem); }
 .ending h2, dialog h2 { font-size: clamp(1.4rem, 2.1vw, 1.9rem); line-height: 1.15; letter-spacing: -.015em; }
 .lesson p { max-width: 62ch; margin-top: .8rem; text-wrap: pretty; }
+.lesson p + h2 { margin-top: 1.8rem; }
 .lesson .link { margin-top: .9rem; }
 table { width: 100%; margin-top: .4rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { padding: .6rem 0; border-bottom: 1.5px solid var(--ink); text-align: right; vertical-align: baseline; }
@@ -144,6 +162,16 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   tbody th span { display: block; margin: 0; font-size: .92em; }
   th + th, td { padding-left: .5rem; }
 }
+/* On a narrow screen the square is smaller and stands under your money, next to its words. */
+@media (max-width: 56em) {
+  .duel { display: block; --eye: clamp(5.6rem, 14vw, 8rem); }
+  .rival { display: grid; width: auto; grid-template-columns: var(--eye) minmax(0, 1fr); column-gap: 1rem; align-content: start; margin-top: .8rem; font-size: 1.02rem; line-height: 1.22; }
+  .rival > * { grid-column: 2; }
+  .rival h2 { font-size: 1.2rem; }
+  .eye { grid-column: 1; grid-row: 1 / span 3; margin-top: .15rem; border-width: 3px; }
+  .eye::after { left: -.35rem; right: -.35rem; border-top-width: 3px; }
+  .rival p { margin-top: .1rem; text-wrap: pretty; }
+}
 @media (max-width: 44em) and (max-height: 38em) {
   :root, [data-phase='after'], [data-phase='result'], [data-phase='total'] { --act: 4.2rem; }
   body { font-size: 1rem; }
@@ -157,7 +185,9 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   .words { padding-top: 0; }
   .line { font-size: 1.12rem; }
   .stake { font-size: min(36vh, 26vw); }
-  .rival { margin-top: .4rem; font-size: 1rem; }
+  .duel { display: grid; grid-template: auto 1fr / minmax(0, 1fr) minmax(0, 17.5rem); column-gap: 1.2rem; --eye: 4.6rem; }
+  .rival { margin-top: 0; font-size: .92rem; line-height: 1.2; }
+  .rival h2 { font-size: 1.05rem; }
   .lead, .story { display: block; font-size: .93rem; line-height: 1.28; margin: 0; }
   .lead p { max-width: none; }
   .lead p + p, .story li + li { margin-top: .45rem; }
@@ -189,6 +219,9 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   /* The captions of the chart stay small here, so the opening is also told in the page. */
   .beats { position: static; width: auto; height: auto; margin: 1rem 0 0; clip-path: none; list-style: none; white-space: normal; font-weight: 600; }
   .beats li + li { margin-top: .5rem; }
+  .duel { --eye: 4rem; }
+  .rival { display: block; font-size: .95rem; }
+  .rival h2 { font-size: 1rem; white-space: normal; }
   .three { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .three > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: none; grid-row: auto; align-items: center; column-gap: .5rem; }
   .three dt { align-items: center; }
@@ -197,4 +230,4 @@ dialog a { display: inline-block; padding: .5rem 0; color: inherit; font-weight:
   .coins { overflow-x: auto; }
   dialog .top { flex-wrap: wrap; gap: .4rem 1rem; }
 }
-@media (prefers-reduced-motion: reduce) { .act { transition: none; } .lead { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .act, .eye::before { transition: none; } .lead, [data-rang] .eye { animation: none; } }

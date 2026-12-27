@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { EDGE, LONGEST, beats, left, moments, openingAt, replayAt, rows, tour, wrap, type Label } from '../src/captions.ts'
+import { EDGE, LONGEST, beats, left, moments, openingAt, openingOver, replayAt, rows, tour, wrap, type Label } from '../src/captions.ts'
 import type { Document } from '../src/rounds.ts'
 import { WORDS } from '../src/words.ts'
-import { document, round } from './helpers.ts'
+import { document, round, skipped } from './helpers.ts'
 
 const doc = JSON.parse(readFileSync(new URL('../public/rounds.json', import.meta.url), 'utf8')) as Document
 
@@ -11,7 +11,7 @@ describe('the moments of a round', () => {
   const said = (r = round(), sold: number | null = 10, whole = true) =>
     moments(r, document([r]), WORDS.es, 'es', sold, whole).map((m) => [m.at, m.long])
   test('are told in the order in which they happened', () => {
-    expect(said(round({ detector: { action: 'skipped', index: -16 } }))).toEqual([
+    expect(said(round({ detector: skipped(-16) }))).toEqual([
       [-21, 'Acá empezó la suba: valía $50'],
       [-16, 'Acá avisó el detector, 1 s después'],
       [0, 'Acá compraste, 5 s tarde'],
@@ -20,11 +20,13 @@ describe('the moments of a round', () => {
       [102, 'A los 15 minutos: $61'],
     ])
   })
-  test('do not tell the end before it comes', () => {
-    expect(said(round(), null, false).at(-1)).toEqual([24, 'Acá avisó el detector y vendió: $220'])
+  test('do not tell the end before it comes, nor what the detector got before it sells', () => {
+    const sale = moments(round(), document([round()]), WORDS.es, 'es', null, false).at(-1)!
+    expect([sale.at, sale.from, sale.long]).toEqual([20, 24, 'Acá avisó el detector y vendió: $220'])
+    expect(moments(round(), document([round()]), WORDS.es, 'es', null, true).every((m) => m.from === undefined)).toBe(true)
   })
   test('an alarm older than the picture stands at its edge', () => {
-    expect(said(round({ detector: { action: 'skipped', index: -92 } }))[0]).toEqual([-60, 'El detector ya había avisado'])
+    expect(said(round({ detector: skipped(-92) }))[0]).toEqual([-60, 'El detector ya había avisado'])
   })
 })
 
@@ -33,8 +35,11 @@ describe('a tour', () => {
     const at = (ms: number) => tour(0, [{ at: 10, go: 100, stay: 50 }, { at: 30, go: 100, stay: 0 }], ms)
     expect([at(0), at(50), at(100), at(149), at(200), at(250), at(9999)]).toEqual([0, 5, 10, 10, 20, 30, 30])
   })
-  test('the opening is over in less than nine seconds', () => {
-    expect(openingAt(doc, WORDS.es, 9000)).toBe(doc.opening.price.length - 1)
+  test('the opening is over in just over nine seconds, and ends with where the detector saw it', () => {
+    const last = doc.opening.price.length - 1
+    expect([openingAt(doc, 9200), openingOver(doc, 9200), openingOver(doc, 7600)]).toEqual([last, true, false])
+    const told = beats(doc, WORDS.es).find((b) => b.from === last)!
+    expect([told.at, told.long]).toEqual([-12, 'El detector la marca acá, a los 2 segundos.'])
   })
   test('every replay ends fifteen minutes later, in less than ten seconds', () => {
     for (const r of doc.rounds) {

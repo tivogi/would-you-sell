@@ -8,6 +8,7 @@ The last two need the `model` dependency group.
 
 import argparse
 import json
+import re
 import sys
 import tomllib
 from collections import Counter
@@ -76,7 +77,13 @@ def _round(chosen: dict) -> Round:
     days = (today - timedelta(days=1), today)
     trades = join([load_trades(f"{coin}BTC", d.isoformat(), DATA / "raw") for d in days])
     return build_round(
-        coin, opened, trades, announced_ms=chosen["announcedAt"], alarm_ms=chosen["alarmAt"]
+        coin,
+        opened,
+        trades,
+        announced_ms=chosen["announcedAt"],
+        alarm_ms=chosen["alarmAt"],
+        watched=[(w["from"], w["scores"]) for w in chosen["watched"]],
+        times_usual=chosen["timesUsual"],
     )
 
 
@@ -90,10 +97,16 @@ def _choose(config: dict) -> int:
     announced = {(d.symbol, d.day.isoformat()): d.pump_ms for d in days if d.pump_ms is not None}
     threshold = evaluation["newest"]["in_use"]["quick"]["threshold"]
     found = choose(rows, studied, announced, threshold, DATA)
-    CHOSEN.write_text(json.dumps(found, indent=1) + "\n", "utf-8", newline="\n")
+    CHOSEN.write_text(to_text(found), "utf-8", newline="\n")
     alarms = sum(r["alarmAt"] is not None for r in found["rounds"])
     print(f"{len(found['rounds'])} rounds, the detector raised the alarm in {alarms}")
     return 0
+
+
+def to_text(found: dict) -> str:
+    """One line per field, and one for every list of scores."""
+    text = json.dumps(found, indent=1)
+    return re.sub(r"\[[\d.,\s]+\]", lambda m: " ".join(m[0].split()), text) + "\n"
 
 
 def _late(events: list[Event]) -> int:
@@ -137,13 +150,14 @@ def facts(evaluation: dict) -> dict:
             "caught": use["caught_of_moved"],
             "falsePer100Days": use["false_per_100_days"],
             "wait": use["median_seconds"],
+            "threshold": use["threshold"],
         },
     }
 
 
 def to_document(rounds: list[Round], opening: Round, measured: dict, config: dict) -> dict:
     document = {
-        "version": 4,
+        "version": 5,
         "stepMs": STEP_MS,
         "delaySteps": DELAY_STEPS,
         "waitSteps": BUY_DELAY * 1000 // STEP_MS,

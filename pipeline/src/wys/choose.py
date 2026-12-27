@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 
-from wys.alarms import Playable, alarm_times
+from wys.alarms import Playable, answers
 from wys.bars import make_bars
 from wys.learn import STEPS
 from wys.rounds import BEFORE, BUY_DELAY, LATER, STEP_MS, looks_scheduled
@@ -128,14 +128,16 @@ def choose(
         )
         for r in (*rounds, opening)
     ]
-    alarms = alarm_times(playable, rows, threshold, data)
+    found = answers(playable, rows, threshold, data)
 
     def told(r: dict) -> dict:
         return {
             "coin": r["symbol"],
             "openedAt": r["opened_ms"],
             "announcedAt": announced[r["symbol"], r["day"].isoformat()] if r["pump"] else None,
-            "alarmAt": alarms[r["id"]],
+            "alarmAt": found[r["id"]].alarm_ms,
+            "watched": [{"from": ms, "scores": s} for ms, s in found[r["id"]].watched],
+            "timesUsual": found[r["id"]].times_usual,
         }
 
     return {

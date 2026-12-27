@@ -1,4 +1,4 @@
-"""When does the learned detector raise the alarm in each playable round?
+"""What does the learned detector think of each playable round, second by second?
 
 Each round is judged by a model that had seen nothing from the week before it, nor anything later.
 The answers go to chosen.json, so building the rounds needs neither the model nor its data.
@@ -15,9 +15,11 @@ import polars as pl
 from wys.corpus import EMBARGO_DAYS, TEST_FROM, CoinDay
 from wys.dataset import whole_flow
 from wys.learn import CANDIDATES, matrix, pumps, signal_names
-from wys.signals import SECOND, WATCH, Flow, describe, openings
+from wys.signals import DAY, SECOND, WATCH, Flow, describe, openings
 from wys.study import CHOSEN
 from wys.trades import load_trades
+
+FEW = 5  # seconds of trades that are told to people
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,9 +39,25 @@ def known_by(day: date) -> date:
     return min(day, TEST_FROM) - timedelta(days=EMBARGO_DAYS)
 
 
-def alarm_times(
+@dataclass(frozen=True, slots=True)
+class Look:
+    """What the detector thinks once a second is over."""
+
+    known: int  # the first second in which this can be known
+    score: float
+    opening: int
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    alarm_ms: int | None
+    watched: list[tuple[int, list[float]]]  # when each stretch begins, and one score per second
+    times_usual: float | None  # what was traded when the alarm rang
+
+
+def answers(
     rounds: list[Playable], rows: pl.DataFrame, threshold: float, data: Path
-) -> dict[str, int | None]:
+) -> dict[str, Answer]:
     names = signal_names(rows)
     out = {}
     for r in rounds:
@@ -53,9 +71,49 @@ def alarm_times(
             CoinDay(r.coin, r.day, None, ""), lambda p, d: load_trades(p, d, data / "raw")
         )
         first, last = ((ms - start_ms) // SECOND for ms in (r.bought_ms, r.until_ms))
-        second = first_alarm(flow, chance, threshold, first - WATCH, last)
-        out[r.id] = None if second is None else start_ms + second * SECOND
+        seen = looks(flow, chance, first - WATCH, last)
+        out[r.id] = answer(flow, seen, threshold, first - WATCH, start_ms)
     return out
+
+
+def answer(flow: Flow, seen: list[Look], threshold: float, start: int, start_ms: int) -> Answer:
+    rang = alarm(seen, threshold, start)
+    stretches: list[tuple[int, list[float]]] = []
+    for look in seen:
+        now = start_ms + look.known * SECOND
+        if not stretches or stretches[-1][0] + len(stretches[-1][1]) * SECOND != now:
+            stretches.append((now, []))
+        stretches[-1][1].append(round(look.score, 3))
+    return Answer(
+        None if rang is None else start_ms + rang.known * SECOND,
+        stretches,
+        None if rang is None else times_usual(flow, rang),
+    )
+
+
+def times_usual(flow: Flow, look: Look) -> float:
+    """One of the things the model measures, as a person would say it: the value of the last seconds."""
+    usual = flow.value[look.opening - DAY : look.opening - 60].mean() * FEW
+    return round(float(flow.value[look.known - FEW : look.known].sum() / max(usual, 1e-9)), 1)
+
+
+def looks(
+    flow: Flow, chance: Callable[[pl.DataFrame], np.ndarray], start: int, stop: int
+) -> list[Look]:
+    """Every second that the detector watches between `start` and `stop`."""
+    out = []
+    for opening in map(int, openings(flow)):
+        if not start - WATCH <= opening < stop:
+            continue
+        watched = range(opening, min(opening + WATCH, stop))
+        scores = chance(pl.DataFrame([describe(flow, opening, s) for s in watched]))
+        # A second is only known once it is over, hence the + 1.
+        out += [Look(s + 1, float(p), opening) for s, p in zip(watched, scores, strict=True)]
+    return out
+
+
+def alarm(seen: list[Look], threshold: float, start: int) -> Look | None:
+    return next((k for k in seen if k.known >= start and k.score >= threshold), None)
 
 
 def first_alarm(
@@ -66,14 +124,5 @@ def first_alarm(
     stop: int,
 ) -> int | None:
     """First second, from `start` to `stop`, in which the alarm is known."""
-    for opening in openings(flow):
-        if not start - WATCH <= opening < stop:
-            continue
-        watched = range(int(opening), min(int(opening) + WATCH, stop))
-        cases = pl.DataFrame([describe(flow, int(opening), s) for s in watched])
-        rang = np.flatnonzero(chance(cases) >= threshold)
-        # A second is only known once it is over, hence the + 1.
-        known = [watched[i] + 1 for i in rang if watched[i] + 1 >= start]
-        if known:
-            return known[0]
-    return None
+    rang = alarm(looks(flow, chance, start, stop), threshold, start)
+    return None if rang is None else rang.known

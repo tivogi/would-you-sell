@@ -67,7 +67,17 @@ def test_detector_sells_one_second_after_it_decides():
 def test_detector_stays_out_when_the_alarm_came_before_you_bought(seconds):
     r = build_round("AAA", MOMENT, market(-10), alarm_ms=MOMENT + seconds * 1000)
     assert r.skipped and r.detector_result == 1.0
-    assert r.as_json()["detector"] == {"action": "skipped", "index": (seconds - BUY_DELAY) * 4}
+    told = r.as_json()["detector"]
+    assert (told["action"], told["index"]) == ("skipped", (seconds - BUY_DELAY) * 4)
+
+
+def test_only_the_seconds_on_screen_are_told():
+    """Ten seconds before the rise to two minutes after buying. A second is known when it ends."""
+    watched = [(MOMENT - 30_000, [0.1] * 60), (MOMENT + 100_000, [0.2] * 60)]
+    first, second = build_round("AAA", MOMENT, market(20), watched=watched).watched
+    assert (first[0], len(first[1])) == ((-9 - BUY_DELAY) * 4, 39)
+    assert (second[0], len(second[1])) == ((100 - BUY_DELAY) * 4, 25)
+    assert not build_round("AAA", MOMENT, market(20), watched=[(MOMENT - 90_000, [0.1])]).watched
 
 
 @pytest.mark.parametrize("alarm", [None, MOMENT + 124_500])
@@ -116,19 +126,24 @@ def test_rises_near_a_round_hour_may_be_unlisted_pumps(clock, scheduled):
 
 MEASURED = {
     "late": {"pumps": 300, "losing": 0.6, "losingAtOnce": 0.5},
-    "detector": {"caught": 0.8, "falsePer100Days": 5.0, "wait": 1.0},
+    "detector": {"caught": 0.8, "falsePer100Days": 5.0, "wait": 1.0, "threshold": 0.7},
 }
 SOURCES = {"dataset_commit": "abc", "ardia": {"commit": "def"}}
 
 
 def test_contract_accepts_real_rounds_and_rejects_broken_ones():
-    pump = build_round("AAA", MOMENT, market(20), announced_ms=MOMENT, alarm_ms=MOMENT + 25_000)
-    plain = build_round("BBB", MOMENT, market(None))
+    watched = [(MOMENT + 1000, [0.1] * 24 + [0.9] * 36)]
+    alarm = {"alarm_ms": MOMENT + 25_000, "watched": watched, "times_usual": 300.0}
+    pump = build_round("AAA", MOMENT, market(20), announced_ms=MOMENT, **alarm)
+    plain = build_round("BBB", MOMENT, market(None), watched=[(MOMENT + 1000, [0.1] * 60)])
     document = to_document([pump, plain] * 3, pump, MEASURED, SOURCES)
     assert [r["detector"]["action"] for r in document["rounds"][:2]] == ["sold", "held"]
     assert [r["kind"] for r in document["rounds"][:2]] == ["pump", "ordinary"]
 
-    after = {"action": "skipped", "index": 3}  # an alarm that came later cannot keep it out
+    after = document["rounds"][0]["detector"] | {
+        "action": "skipped",
+        "index": 3,
+    }  # an alarm that came later cannot keep it out
     for path, value in (("price", [1.0]), ("announcedAt", None), ("detector", after)):
         broken = copy.deepcopy(document)
         broken["rounds"][0][path] = value

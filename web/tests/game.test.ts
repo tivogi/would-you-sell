@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { FASTER, PAUSE, START, TOO_SOON, neverSelling, priceAt, rival, rules, total, winner, type State } from '../src/game.ts'
-import { detectorResult } from '../src/rounds.ts'
-import { document, round } from './helpers.ts'
+import { detectorResult, mostSuspicion, scores, suspicion } from '../src/rounds.ts'
+import { document, held, round, skipped } from './helpers.ts'
 
 const { next, save, restore } = rules(document(Array.from({ length: 10 }, (_, i) => round({ id: `R${i}` }))))
 const at = (s: State, type: 'buy' | 'sell' | 'skip' | 'finish' | 'tick', now: number) => next(s, { type, now })
@@ -84,19 +84,28 @@ test('a game is five coins, and the next one brings new coins', () => {
 
 test('the detector gets the same delay as you, and can stay out', () => {
   expect(detectorResult(round(), 4)).toBe(round().price[24])
-  expect(detectorResult(round({ detector: { action: 'skipped', index: -16 } }), 4)).toBe(1)
-  expect(detectorResult(round({ detector: { action: 'held' } }), 4)).toBe(0.61)
+  expect(detectorResult(round({ detector: skipped(-16) }), 4)).toBe(1)
+  expect(detectorResult(round({ detector: held }), 4)).toBe(0.61)
 })
 
 test('the detector can be followed during the round', () => {
   const does = (r: ReturnType<typeof round>, at: number) => Object.values(rival(r, at, 4))
-  const out = round({ detector: { action: 'skipped', index: -16 } })
+  const out = round({ detector: skipped(-16) })
   expect([does(out, -17), does(out, -16), does(out, 90)]).toEqual([['watching', 1], ['out', 1], ['out', 1]])
   const { price } = round() // the alarm rings at 20, and the sale takes four steps like yours
   expect([-1, 19.5, 20, 24, 90].map((at) => does(round(), at))).toEqual([
     ['watching', 1], ['in', price[19]], ['selling', price[20]], ['sold', price[24]], ['sold', price[24]],
   ])
-  expect(does(round({ detector: { action: 'held' } }), 90)).toEqual(['in', price[90]])
+  expect(does(round({ detector: held }), 90)).toEqual(['in', price[90]])
+  // It watches six seconds here, until the step 8. Then it says that it gave no warning.
+  const brief = { ...held, watched: [{ at: -16, scores: Array<number>(6).fill(0.1) }] }
+  expect([7, 8].map((at) => does(round({ detector: brief }), at)[0])).toEqual(['in', 'kept'])
+})
+
+test('its suspicion is known second by second, and never before the second is over', () => {
+  expect([-17, -16, 19, 20, 223, 224].map((at) => suspicion(round(), at))).toEqual([null, 0.3, 0.3, 0.9, 0.9, null])
+  expect(scores(round(), -12.5)).toEqual([{ at: -16, score: 0.3 }])
+  expect([mostSuspicion(round(), 10), mostSuspicion(round())]).toEqual([0.3, 0.9])
 })
 
 test('whoever has more whole dollars wins', () => {

@@ -1,5 +1,5 @@
 /** The rules, without a screen: the same events always give the same game. */
-import { PER_GAME, STAKE, detectorResult, later, type Document, type Round } from './rounds.ts'
+import { PER_GAME, SECOND, STAKE, detectorResult, later, type Document, type Round } from './rounds.ts'
 
 export type Phase =
   | 'start'
@@ -150,7 +150,9 @@ export function priceAt(r: Round, at: number): number {
   return step(i) + (step(i + 1) - step(i)) * (at - i)
 }
 
-export type Doing = 'watching' | 'out' | 'in' | 'selling' | 'sold'
+export type Doing = 'watching' | 'out' | 'in' | 'kept' | 'selling' | 'sold'
+/** The alarm has rung, and once it rings it stays so. */
+export const rang = (does: Doing) => does === 'out' || does === 'selling' || does === 'sold'
 
 /** What the detector is doing at a step, and what it has for each dollar. */
 export function rival(r: Round, at: number, delay: number): { does: Doing; has: number } {
@@ -158,9 +160,13 @@ export function rival(r: Round, at: number, delay: number): { does: Doing; has: 
   if (d.action === 'skipped') return { does: at < d.index ? 'watching' : 'out', has: 1 }
   if (at < 0) return { does: 'watching', has: 1 }
   const now = r.price[Math.min(r.price.length - 1, Math.floor(at))]!
-  if (d.action === 'held' || at < d.index) return { does: 'in', has: now }
+  if (d.action === 'held' || at < d.index) return { does: watching(r, at) ? 'in' : 'kept', has: now }
   return at < d.index + delay ? { does: 'selling', has: now } : { does: 'sold', has: r.price[d.index + delay]! }
 }
+
+/** It looks at every sharp rise for one minute, and then stops. Another rise makes it look again. */
+const watching = (r: Round, at: number) =>
+  r.detector.watched.some((w) => at < w.at + w.scores.length * SECOND && at >= w.at - SECOND)
 
 /** Who took more home, in the whole dollars that are read on the screen. */
 export function winner(o: Outcome): 'you' | 'detector' | 'even' {

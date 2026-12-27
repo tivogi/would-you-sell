@@ -3,7 +3,7 @@ import { EDGE, FLAG, LONGEST, left, rows, wrap, type Caption } from './captions.
 import { Glide } from './glide.ts'
 import { COLOURS, css, heat, mix, type Rgb } from './heat.ts'
 import { priceAt } from './game.ts'
-import { later, type Round } from './rounds.ts'
+import { SECOND, later, scores, type Round } from './rounds.ts'
 
 /** `live` leaves room for what has not happened. `two` shows the two minutes, `all` the fifteen. */
 export type View = 'live' | 'two' | 'all'
@@ -21,11 +21,13 @@ export interface Scene {
   yours: number | null
   marks: { kind: Mark; at: number }[]
   captions: Caption[]
+  /** The detector raises the alarm from this score on. */
+  threshold: number
   /** Pixels taken by the words above and by the button below. */
   top: number
   bottom: number
   /** What you paid, for wide screens and for narrow ones, and the end of the two minutes. Nobody pays in the opening. */
-  words: { paid: [string, string] | null; two: string }
+  words: { paid: [string, string] | null; two: string; alarm: { long: string; short: string } }
 }
 export type Mark = 'pressed' | 'you' | 'detector' | 'peak'
 
@@ -39,6 +41,9 @@ const APART = 0.12 // and what separates two captions
 const PEAK = 28 // pixels between the highest point and its caption, for the mark
 const LINE = 60 // the line never gets less than this. Captions leave, the oldest first, to respect it
 const NARROW = 700 // a screen under this gets the short captions
+const LANE = [52, 96] as const // pixels for the suspicion of the detector, under the price
+const STEP = 10 // and between it and the button, which has the same colour
+const ENOUGH = 170 // and with less room than this for the whole chart, there is no lane
 
 export class Stage {
   private readonly pen: CanvasRenderingContext2D
@@ -55,7 +60,7 @@ export class Stage {
     this.pen = canvas.getContext('2d')!
     // With reduced motion the whole screen fades slowly instead of following every trade.
     this.colour = new Glide(paint(ice), calm ? 1400 : 260)
-    this.frame = new Glide({ high: 1.25, low: 0.9, span: 120, played: 1, top: 0, room: 0, foot: 0 }, calm ? 0 : 350)
+    this.frame = new Glide({ high: 1.25, low: 0.9, span: 120, played: 1, top: 0, room: 0, foot: 0, lane: 0 }, calm ? 0 : 350)
   }
 
   resize() {
@@ -84,8 +89,10 @@ export class Stage {
     const size = (wide < NARROW ? 15 : Math.max(15, Math.min(20, 14.5 + wide / 300, 9 + tall / 80))) * this.large
     pen.font = `650 ${size}px ${LETTERS}`
     const floor = tall - s.bottom
-    const notes = this.arrange(s, size, floor - s.top)
-    const footed = all && floor - s.top > 150
+    const whole = floor - s.top
+    const strip = whole < ENOUGH * this.large ? 0 : Math.max(LANE[0], Math.min(LANE[1], whole * 0.2)) * this.large
+    const notes = this.arrange(s, size, whole - strip)
+    const footed = all && whole - strip > 150
     const frame = this.frame.towards({
       high: Math.max(1.12, highest * 1.04),
       low: Math.min(0.92, Math.min(...seen, here) * 0.94),
@@ -94,6 +101,7 @@ export class Stage {
       top: s.top,
       room: notes.room,
       foot: footed ? FOOT * this.large : 0,
+      lane: strip,
     }, time)
     const mine = s.yours === null ? later(s.round) : price[s.yours]!
     const { r, g, b } = this.colour.towards(paint(s.over ? heat(mine, 1) : heat(here, highest)), time)
@@ -113,7 +121,8 @@ export class Stage {
     }
     const low = Math.log(frame.low)
     const high = Math.log(Math.max(frame.high, here)) // a sudden jump does not leave the chart
-    const ground = floor - frame.foot
+    const bed = floor - frame.lane // the price ends here, and the lane begins
+    const ground = bed - frame.foot
     const y = (v: number) => ground - ((Math.log(v) - low) / (high - low)) * (ground - top)
     const spot = (i: number): [number, number] => [x(i), y(priceAt(s.round, i))]
     const points = (from: number, to: number): [number, number][] => {
@@ -126,8 +135,8 @@ export class Stage {
       if (to <= from) return
       const line = points(from, to)
       const shape = trace(line)
-      shape.lineTo(line.at(-1)![0], floor)
-      shape.lineTo(line[0]![0], floor)
+      shape.lineTo(line.at(-1)![0], bed)
+      shape.lineTo(line[0]![0], bed)
       shape.closePath()
       pen.fillStyle = css(colour)
       pen.fill(shape)
@@ -180,21 +189,53 @@ export class Stage {
     if (all && at >= last) {
       const [tx, ty] = spot(last)
       pen.fillStyle = css(ink)
-      pen.fillRect(tx - 0.75, ty, 1.5, floor - ty)
-      if (footed) write(s.words.two, tx - 8, floor - 9, 'right', s.yours === null ? warm : pale)
+      pen.fillRect(tx - 0.75, ty, 1.5, bed - ty)
+      if (footed) write(s.words.two, tx - 8, bed - 9, 'right', s.yours === null ? warm : pale)
+    }
+
+    const rang = s.marks.find((m) => m.kind === 'detector')?.at ?? null
+    if (strip) {
+      // What the detector thinks, one bar per second, on the same clock as the price above.
+      const base = floor - STEP
+      const tall = Math.max(0, frame.lane - STEP - 9)
+      const line = base - s.threshold * tall
+      for (const { at: known, score } of scores(s.round, at)) {
+        const from = Math.max(0, x(known - SECOND))
+        const broad = x(known) - from
+        pen.fillStyle = css(score >= s.threshold ? ink : mix(sky, ink, 0.42))
+        pen.fillRect(from, base - score * tall, broad - (broad > 4 ? 1 : 0), score * tall)
+      }
+      pen.fillStyle = css(ink)
+      pen.fillRect(0, base, wide, 1.5)
+      pen.strokeStyle = css(ink)
+      pen.lineWidth = 1.5
+      pen.setLineDash([2, 5])
+      pen.beginPath()
+      pen.moveTo(0, line)
+      pen.lineTo(wide, line)
+      pen.stroke()
+      pen.setLineDash([])
+      const letters = Math.min(size, (base - line) * 0.6)
+      pen.font = `650 ${letters}px ${LETTERS}`
+      // Where nothing has happened yet, or nobody was watching any more. The narrowest room is that of the end of a round.
+      const free = Math.min(wide - x(Math.min(at, last)), wide * 0.25) - EDGE - 14
+      const text = [s.words.alarm.long, s.words.alarm.short].find((t) => pen.measureText(t).width <= (all || s.view === 'two' ? wide * 0.3 : free))
+      if (text) write(text, wide - EDGE, line + letters * 1.2, 'right', sky)
+      pen.font = `650 ${size}px ${LETTERS}`
     }
 
     // Poles first and texts afterwards, so that no pole ever crosses a word.
-    const shown = notes.placed.filter((n) => n.at <= at)
+    const shown = notes.placed.filter((n) => (n.from ?? n.at) <= at)
     pen.fillStyle = css(ink)
     for (const n of shown) {
       const [px, py] = spot(n.at)
       const beside = left({ x: px, wide: n.wide }, wide) >= px + FLAG
       const from = texts + n.y + (beside ? 3 : n.lines.length * size * EACH + 3)
       const to = py - (n.at === notes.peak ? PEAK : 10)
-      if (to > from) pen.fillRect(Math.min(px, wide - 2) - 0.75, from, 1.5, to - from)
+      if (n.at === rang) pen.fillRect(Math.max(0, Math.min(px, wide - 2) - 2), from, 4, (strip ? floor - STEP : py) - from) // from its words to the bar that rang
+      else if (to > from) pen.fillRect(Math.min(px, wide - 2) - 0.75, from, 1.5, to - from)
     }
-    for (const m of s.marks) if (m.at <= at) this.mark(m.kind, ...spot(m.at))
+    for (const m of s.marks) if (m.at <= at) this.mark(m.kind, x(m.at), Math.min(spot(m.at)[1], bed - 12))
     if (s.over && s.yours === null && at === last + rest.length) shape(pen, 'you', wide - 11, y(here), 9, css(ice))
     for (const n of shown) {
       const from = left({ x: x(n.at), wide: n.wide }, wide)
@@ -204,7 +245,7 @@ export class Stage {
     if (at < last || (s.over && at < last + rest.length)) {
       // Now is an edge. Nothing is painted to its right, because nothing has happened there.
       pen.fillStyle = css(ink)
-      pen.fillRect(x(at) - 1.5, y(here), 3, floor - y(here))
+      pen.fillRect(x(at) - 1.5, y(here), 3, (strip ? floor - STEP : floor) - y(here))
       disc(pen, x(at), y(here), 8)
     }
   }
@@ -221,13 +262,15 @@ export class Stage {
       i <= last ? ((i + climb.length) / full) * two : two + ((i - last) / rest.length) * (wide - two)
     const measure = (t: string) => pen.measureText(t).width
     const longest = Math.min(wide - 2 * EDGE, size * LONGEST)
-    const room = tall - LINE * this.large
-    const known = s.over ? s.captions : s.captions.filter((c) => c.at <= s.at)
-    for (let first = 0; ; first++) {
-      const kept = known.slice(first)
+    const room = tall - LINE * this.large // whoever was told first leaves first
+    const since = (c: Caption) => c.from ?? c.at
+    const told = s.captions.filter((c) => s.over || since(c) <= s.at).sort((a, b) => since(a) - since(b))
+    // The opening keeps a place for its last words from the start, if there is one.
+    for (let first = s.words.paid ? 0 : -1; ; first++) {
+      const kept = first < 0 ? s.captions : told.slice(first).sort((a, b) => a.at - b.at)
       const texts = kept.map((c) => {
         const lines = wrap(wide < NARROW ? c.short : c.long, longest, measure)
-        return { at: c.at, x: x(c.at), lines, wide: Math.max(...lines.map(measure)) }
+        return { at: c.at, from: c.from, x: x(c.at), lines, wide: Math.max(...lines.map(measure)) }
       })
       const row = rows(texts, wide)
       const heights = Array.from({ length: Math.max(-1, ...row) + 1 }, (_, i) =>
@@ -247,7 +290,7 @@ export class Stage {
     pen.lineWidth = 3
     // The peak stands above the line and points at it, where your own mark cannot cover it.
     if (kind === 'peak') shape(pen, kind, x, y - 19, 8, css(ice))
-    else shape(pen, kind, x, y, kind === 'detector' ? 9 : 10, css(ice))
+    else shape(pen, kind, x, y, kind === 'detector' ? 12 : 10, css(ice))
   }
 }
 

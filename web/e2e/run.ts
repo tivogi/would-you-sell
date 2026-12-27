@@ -2,7 +2,7 @@
  * The built page in a real browser, with the clock in our hands: a whole game, the honest second,
  * the detector, a reload, the languages, the accessibility rules of axe, and the promise that
  * nothing is sent anywhere.
- * `npm run e2e`, after `npm run build`.
+ * `npm run e2e`, after `npm run build`. `node e2e/run.ts "the detector"` runs the checks whose name begins so.
  */
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
@@ -155,8 +155,9 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     await act(page).click()
     await page.clock.runFor(warned - 400)
     assert.match(await rival(), /\$100 It is watching/)
+    assert.equal(await page.locator('.rival[data-rang]').count(), 0)
     await page.clock.runFor(800)
-    assert.match(await rival(), /\$100 It warned: looks staged. Not buying/)
+    assert.match(await rival(), /\$100 Looks staged It warned and stays out\. [\d,]+ times the usual/)
     // A game in which it sells: the first ones are marked as played.
     const turn = doc.rounds.findIndex((r) => r.detector.action === 'sold')
     const game = Math.floor(turn / 5)
@@ -169,10 +170,10 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     const { detector, price } = doc.rounds[turn]!
     assert.ok(detector.action === 'sold')
     await page.clock.runFor(WAIT + detector.index * doc.stepMs - 500)
-    assert.match(await rival(), /It bought with you/)
+    assert.match(await rival(), /It bought with you\. No warning yet\. Suspicion \d+ of 100\. It warns from 76/)
     await page.clock.runFor(doc.delaySteps * doc.stepMs + 1500)
     const said = await rival()
-    assert.ok(said.includes(say(price[detector.index + doc.delaySteps]!)) && said.includes('Sold'), said)
+    assert.ok(said.includes(say(price[detector.index + doc.delaySteps]!)) && said.includes('warned and sold'), said)
     return said
   },
 
@@ -258,8 +259,8 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     return 'recovered'
   },
 
-  async 'nothing overflows, in both languages, on nine screens and with letters twice as large'(browser) {
-    const sizes = [[1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 740], [320, 568], [844, 390], [667, 375], [640, 360]] as const
+  async 'nothing overflows, in both languages, on ten screens and with letters twice as large'(browser) {
+    const sizes = [[1440, 900], [1366, 650], [1024, 768], [768, 1024], [390, 844], [360, 740], [320, 568], [844, 390], [667, 375], [640, 360]] as const
     const large = [[1440, 900], [768, 1024], [390, 844]] as const
     const wrong: string[] = []
     const all = [...sizes.map((s) => ({ s, letters: 100 })), ...large.map((s) => ({ s, letters: 200 }))]
@@ -282,7 +283,9 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
           const clipped = [...document.querySelectorAll('.figure, .headline')].some((n) => n.getBoundingClientRect().right > innerWidth + 1)
           const button = document.querySelector('.act')!
           const cut = button.scrollWidth > button.clientWidth + 1
-          return { wide, clipped, cut, hidden: phase !== 'total' && words > act && !scrolls }
+          const heading = document.querySelector('.rival h2')
+          const spilt = !!heading && heading.scrollWidth > heading.clientWidth + 1
+          return { wide, clipped, cut, spilt, hidden: phase !== 'total' && words > act && !scrolls }
         }, letters !== 100)
         for (const [what, is] of Object.entries(found)) if (is) wrong.push(`${width}x${height} at ${letters}% ${l} ${name}: ${what}`)
       }
@@ -318,7 +321,8 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
 }
 
 const { browser, close } = await serve()
-const failed = (await Promise.all(Object.entries(checks).map(async ([name, check]) => {
+const only = process.argv[2] ?? ''
+const failed = (await Promise.all(Object.entries(checks).filter(([name]) => name.startsWith(only)).map(async ([name, check]) => {
   try {
     console.log(`ok   ${name}: ${await check(browser)}`)
     return false

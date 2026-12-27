@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { About } from './About.tsx'
-import { beats, moments, openingAt, replayAt } from './captions.ts'
-import { priceAt, type Event, type Phase, type State } from './game.ts'
+import { beats, moments, openingAt, openingOver, replayAt } from './captions.ts'
+import { priceAt, rang, rival, type Event, type Phase, type State } from './game.ts'
 import { After, Buying, Live, Result, Start, Total } from './screens.tsx'
-import { PER_GAME, STAKE, detectorSale, type Document } from './rounds.ts'
+import { PER_GAME, STAKE, detectorSale, type Document, type Round } from './rounds.ts'
 import { Stage, type Scene } from './stage.ts'
 import { still, useFrames } from './Stretch.tsx'
 import { useGame } from './useGame.ts'
@@ -31,7 +31,7 @@ export function Game({ doc, language, onLanguage }: {
   // Behind the title, a scam goes by once and says what it is.
   // Any touch takes it to its end, and only then come the words that say what there is to do.
   const [told, setTold] = useState(still.matches)
-  const opening = () => openingAt(doc, w, told ? Infinity : time())
+  const opening = () => openingAt(doc, told ? Infinity : time())
   const over = phase === 'result'
   const first = view.turn === 0 && view.game === 0
   const captions = useMemo(() => {
@@ -63,23 +63,21 @@ export function Game({ doc, language, onLanguage }: {
   }, [phase])
 
   useFrames(() => {
-    if (phase === 'start' && !told && opening() >= doc.opening.price.length - 1) setTold(true)
+    if (phase === 'start' && !told && openingOver(doc, time())) setTold(true)
     if (phase !== 'total') stage.current?.draw({ ...scene(now()), ...room.current })
   })
 
   function scene(s: State): Omit<Scene, 'top' | 'bottom'> {
-    const shared: Pick<Scene, 'captions' | 'words'> = {
-      captions, words: { paid: s.phase === 'start' ? null : [w.paid, money(STAKE, language)], two: w.two },
+    const shared: Pick<Scene, 'captions' | 'threshold' | 'words'> = {
+      captions, threshold: doc.facts.detector.threshold,
+      words: { paid: s.phase === 'start' ? null : [w.paid, money(STAKE, language)], two: w.two, alarm: w.alarm },
     }
     if (s.phase === 'start') {
       const at = opening()
       const done = at >= doc.opening.price.length - 1
-      return { ...shared, round: doc.opening, at, view: done ? 'two' : 'live', rests: 'two', over: false, yours: null, marks: [] }
+      return { ...shared, round: doc.opening, at, view: done ? 'two' : 'live', rests: 'two', over: false, yours: null, marks: alarm(doc.opening) }
     }
-    const marks: Scene['marks'] = [{ kind: 'you', at: 0 }]
-    if (r.detector.action === 'skipped') marks.push({ kind: 'detector', at: Math.max(-r.climb.length, r.detector.index) })
-    const sale = detectorSale(r, doc.delaySteps)
-    if (sale !== null) marks.push({ kind: 'detector', at: sale })
+    const marks: Scene['marks'] = [{ kind: 'you', at: 0 }, ...alarm(r)]
     if (over) marks.push({ kind: 'peak', at: r.price.indexOf(Math.max(...r.price)) })
     if (s.pressed !== null) marks.push({ kind: 'pressed', at: s.pressed })
     if (s.sold !== null) marks.push({ kind: 'you', at: s.sold })
@@ -87,6 +85,11 @@ export function Game({ doc, language, onLanguage }: {
     // The round again, slowly, from the calm before it to fifteen minutes later.
     const at = replayAt(r, captions, still.matches ? Infinity : time() - s.since)
     return { ...shared, round: r, at, view: at < r.price.length - 1 ? 'live' : 'all', rests: 'all', over, yours: s.sold, marks }
+  }
+
+  /** Where the detector raised the alarm. An older one stands at the edge of the picture. */
+  function alarm(of: Round): Scene['marks'] {
+    return of.detector.action === 'held' ? [] : [{ kind: 'detector', at: Math.max(-of.climb.length, of.detector.index) }]
   }
 
   const button: Record<Phase, [string, Event['type'] | null]> = {
@@ -146,7 +149,7 @@ export function Game({ doc, language, onLanguage }: {
   /** For people who listen: the price every five seconds, and whatever changes the game. */
   function spoken(s: State): string {
     const say = (step: number) => money(r.price[step]! * STAKE, language)
-    if (s.phase === 'buying') return w.buying
+    if (s.phase === 'buying') return rang(rival(r, s.at, doc.delaySteps).does) ? `${w.detector}, ${w.stamp.join(' ')}: ${w.does.out}` : w.buying
     if (s.phase === 'selling') return w.pressed(say(s.pressed!))
     if (s.phase === 'after') return w.second(say(s.pressed!), say(s.sold!))
     if (s.phase === 'result') return verdict(s.outcomes.at(-1)!, language)
@@ -157,7 +160,7 @@ export function Game({ doc, language, onLanguage }: {
     const heard = Math.floor(s.at / every) * every
     const { detector, does } = w
     if (heard === 0) return `${say(0)}. ${detector}: ${r.detector.action === 'skipped' ? does.out : does.in}`
-    const rang = sale !== null && s.at >= sale && s.at < sale + every
-    return rang ? `${detector}, ${say(sale)}: ${does.sold}` : say(heard)
+    const justSold = sale !== null && s.at >= sale && s.at < sale + every
+    return justSold ? `${detector}, ${say(sale)}: ${does.sold}` : say(heard)
   }
 }

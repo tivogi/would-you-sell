@@ -6,7 +6,7 @@
   "additionalProperties": false,
   "required": ["version", "stepMs", "delaySteps", "waitSteps", "sources", "facts", "opening", "rounds"],
   "properties": {
-    "version": { "const": 4 },
+    "version": { "const": 5 },
     "stepMs": { "const": 250 },
     "delaySteps": {
       "description": "Steps between deciding to sell and the sale. The same for the player and the detector.",
@@ -47,7 +47,7 @@
           "description": "The detector you play against, on dates it had never seen.",
           "type": "object",
           "additionalProperties": false,
-          "required": ["caught", "falsePer100Days", "wait"],
+          "required": ["caught", "falsePer100Days", "wait", "threshold"],
           "properties": {
             "caught": { "type": "number", "minimum": 0, "maximum": 1 },
             "falsePer100Days": { "type": "number", "minimum": 0 },
@@ -55,6 +55,12 @@
               "description": "Seconds between the start of the rise and the alarm, in half of the pumps it caught.",
               "type": "number",
               "minimum": 0
+            },
+            "threshold": {
+              "description": "It raises the alarm from this score on. The same for every coin, fixed before the test.",
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
             }
           }
         }
@@ -72,6 +78,25 @@
     }
   },
   "$defs": {
+    "watched": {
+      "description": "It watches every sharp rise for one minute. Each stretch has one score per second, from 0 to 1: how much the rise looks like the scams it learned from. It is not a probability. `at` is the step in which the first score is known, because its second is over.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "scores"],
+        "properties": {
+          "at": { "type": "integer", "minimum": -59, "maximum": 479 },
+          "scores": { "type": "array", "minItems": 1, "maxItems": 135, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+        }
+      }
+    },
+    "timesUsual": {
+      "description": "Value traded in the five seconds before the alarm, against what is usually traded in five seconds. One of the signals of the detector.",
+      "type": "number",
+      "minimum": 0
+    },
     "round": {
       "type": "object",
       "additionalProperties": false,
@@ -92,30 +117,34 @@
           "type": ["integer", "null"]
         },
         "detector": {
-          "description": "skipped: it raised the alarm before you bought, so it never bought. sold: it raised it afterwards, and sold. held: no alarm in time, so it never sold. `index` is the step of the alarm, counted from your purchase.",
+          "description": "skipped: it raised the alarm before you bought, so it never bought. sold: it raised it afterwards, and sold. held: no alarm in time, so it never sold. `index` is the step of the alarm, counted from your purchase. `watched` is what it thought, second by second, and `timesUsual`, what it had in front when the alarm rang.",
           "oneOf": [
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["action"],
-              "properties": { "action": { "const": "held" } }
+              "required": ["action", "watched"],
+              "properties": { "action": { "const": "held" }, "watched": { "$ref": "#/$defs/watched" } }
             },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["action", "index"],
+              "required": ["action", "index", "timesUsual", "watched"],
               "properties": {
                 "action": { "const": "skipped" },
-                "index": { "type": "integer", "minimum": -240, "maximum": 0 }
+                "index": { "type": "integer", "minimum": -240, "maximum": 0 },
+                "timesUsual": { "$ref": "#/$defs/timesUsual" },
+                "watched": { "$ref": "#/$defs/watched" }
               }
             },
             {
               "type": "object",
               "additionalProperties": false,
-              "required": ["action", "index"],
+              "required": ["action", "index", "timesUsual", "watched"],
               "properties": {
                 "action": { "const": "sold" },
-                "index": { "type": "integer", "minimum": 1, "maximum": 475 }
+                "index": { "type": "integer", "minimum": 1, "maximum": 475 },
+                "timesUsual": { "$ref": "#/$defs/timesUsual" },
+                "watched": { "$ref": "#/$defs/watched" }
               }
             }
           ]
