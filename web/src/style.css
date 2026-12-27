@@ -83,7 +83,8 @@ header [aria-pressed='true'] { text-decoration: underline; text-decoration-thick
 .eye::after { content: ''; position: absolute; left: -.7rem; right: -.7rem; bottom: calc(var(--line) * 100% - 2px); border-top: 4px dotted var(--ink); }
 .eye b { position: absolute; inset: 0; display: grid; align-content: center; justify-content: center; color: var(--ice); font: 800 calc(var(--eye) * .25) / .98 var(--price); font-stretch: 72%; letter-spacing: -.02em; }
 [data-rang] .eye::before { transition: none; }
-[data-rang] .eye { background: var(--ink); animation: stamp .3s cubic-bezier(.2, .9, .3, 1); }
+/* It falls from its right side, or for an instant the page would be wider than the screen. */
+[data-rang] .eye { background: var(--ink); transform-origin: 100% 50%; animation: stamp .3s cubic-bezier(.2, .9, .3, 1); }
 [data-rang] .eye::after { display: none; }
 @keyframes stamp { from { transform: scale(1.35) rotate(-5deg); } 60% { transform: scale(.96); } }
 

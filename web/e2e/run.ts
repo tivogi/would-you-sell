@@ -274,6 +274,15 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
       }
       const look = async (name: string) => {
         const found = await page.evaluate((large) => {
+          // The stamp falls again and is measured where it starts, which is where it takes the most room.
+          const eye = document.querySelector<HTMLElement>('.eye')
+          if (eye) {
+            eye.style.animation = 'none'
+            eye.getBoundingClientRect()
+            eye.style.animation = ''
+          }
+          const moving = document.getAnimations()
+          for (const m of moving) { m.pause(); m.currentTime = 0 }
           const wide = document.documentElement.scrollWidth > innerWidth + 1
           const act = document.querySelector('.act')!.getBoundingClientRect().top
           const words = document.querySelector('.words')!.getBoundingClientRect().bottom
@@ -285,6 +294,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
           const cut = button.scrollWidth > button.clientWidth + 1
           const heading = document.querySelector('.rival h2')
           const spilt = !!heading && heading.scrollWidth > heading.clientWidth + 1
+          for (const m of moving) m.finish()
           return { wide, clipped, cut, spilt, hidden: phase !== 'total' && words > act && !scrolls }
         }, letters !== 100)
         for (const [what, is] of Object.entries(found)) if (is) wrong.push(`${width}x${height} at ${letters}% ${l} ${name}: ${what}`)
