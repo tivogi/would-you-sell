@@ -4,13 +4,17 @@ A group agrees on Telegram to buy the same coin at once. The price jumps, the or
 
 You are the one who arrives late, with $100, and you choose when to sell. Your rival is a detector that warns when a rise looks staged. Some of the coins rose on their own.
 
-![A visit to the game: a scam explained on its own line, a real case from August 2021 played by somebody who sells in time, and the same case replayed with every moment named](docs/img/round.gif)
+[![A visit to the game: a scam explained on its own line, a real case from August 2021 played by somebody who sells in time, and the same case replayed with every moment named](docs/img/round.gif)](docs/video/would-you-sell.mp4)
 
-*NAS, 22 August 2021, at the speed it had. The detector warned one second after the rise began, and its square was stamped. The player bought five seconds late and sold in time.*
+*NAS, 22 August 2021, at the speed it had. The detector warned one second after the rise began, and its square was stamped. The player bought five seconds late and sold in time.* [Watch the video](docs/video/would-you-sell.mp4), 38 seconds with sound.
 
 ## What the detector does
 
 It answers one question: **does this rise look staged?** When a coin shoots up, it watches it every second for one minute, comparing the price, the purchases and the number of trades with the day before. It does not know the name of the coin, the date or what comes next. If the rise looks enough like the scams it studied, it warns.
+
+| While you play | When it ends |
+|---|---|
+| ![The price of your coins, very large, over a pink background. The square of the detector says "Looks staged"](docs/img/play.png) | ![The round explained: you have $67, the detector kept its $100, and the line of the price names each moment](docs/img/result.png) |
 
 You can watch it think. A square next to your money fills with its suspicion and is stamped "Looks staged" when it warns. Under the price, one bar per second shows the same score against the line from which it warns, so you see where it detected the scam, when, and how sure it was. The score goes from 0 to 100 and is not a probability.
 
