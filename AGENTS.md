@@ -46,7 +46,7 @@ node e2e/film.ts es 390x844          # one picture per second of a visit, to rea
 
 ## Done means
 
-`node check.mjs` ends in "Everything passed", and you show its last lines. `node check.mjs pipeline` runs one part. It is what CI runs. Tests, lint and types pass; a full round was played on desktop and at 390 px; Spanish and English both read well; the console is clean.
+`node check.mjs` ends in "Everything passed", and you show its last lines. `node check.mjs pipeline` runs one part. It is what CI runs. A push to `main` that passes all of it is published at https://tivogi.github.io/would-you-sell/. Tests, lint and types pass; a full round was played on desktop and at 390 px; Spanish and English both read well; the console is clean.
 
 Before committing, `.claude/agents/reviewer.md` reads the change in a new session: whoever wrote it is the worst judge of it.
 

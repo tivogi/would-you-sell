@@ -4,6 +4,8 @@ A group agrees on Telegram to buy the same coin at once. The price jumps, the or
 
 You are the one who arrives late, with $100, and you choose when to sell. Your rival is a detector that warns when a rise looks staged. Some of the coins rose on their own.
 
+**[Play it](https://tivogi.github.io/would-you-sell/)** in your browser. There is nothing to install.
+
 ![A visit to the game: a scam explained on its own line, a real case from August 2021 played by somebody who sells in time, and the same case replayed with every moment named](docs/img/round.gif)
 
 *NAS, 22 August 2021, at the speed it had. The detector warned one second after the rise began, and its square was stamped. The player bought five seconds late and sold in time.*

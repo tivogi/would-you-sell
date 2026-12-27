@@ -27,3 +27,21 @@ jobs:
       - run: npx playwright-core install --with-deps chromium
         working-directory: web
       - run: node check.mjs web
+  pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [pipeline, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.publish.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci && npm run build
+        working-directory: web
+        env: { SITE: 'https://tivogi.github.io/would-you-sell', VITE_REPO: 'https://github.com/tivogi/would-you-sell' }
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with: { path: web/dist }
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
