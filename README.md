@@ -12,7 +12,7 @@ You are the one who arrives late, with $100, and you choose when to sell. Your r
 
 The whole story, 38 seconds with sound.
 
-https://github.com/user-attachments/assets/66705940-6890-403e-918f-f280d9d1309f
+https://github.com/user-attachments/assets/76b827b1-7c03-4a71-b8b2-bc89757785ea
 
 ## What the detector does
 
